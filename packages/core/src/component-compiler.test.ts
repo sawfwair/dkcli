@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { compileComponentRecipe, compileProjectComponentFixtures } from './component-compiler.ts';
+import {
+  compileComponentRecipe,
+  compileProjectComponentFixtures,
+  emitComponentCss,
+  emitComponentsCss
+} from './component-compiler.ts';
 import type { ComponentSpec, ComponentStateName, ThemeContract, TokenExpr } from './index.ts';
 
 function literal(value: string | number): TokenExpr {
@@ -281,4 +286,39 @@ it('normalizes uppercase clamp units before estimating their conservative bound'
   const theme = makeTheme();
   const spec = makeSpec({ proofs: { target: [{ target: 'root', modality: 'touch', minSize: 44, actualSize: literal('clamp(8PX, 2vw, 1REM)') }] } });
   expect(compileComponentRecipe(spec, theme).proofFixtures[0].target[0].actualSizePx).toBe(16);
+});
+
+describe('emitComponentCss & emitComponentsCss', () => {
+  it('compiles a component spec into framework-agnostic static CSS with axis, slot, and state selectors', () => {
+    const theme = makeTheme();
+    const spec = makeSpec({
+      id: 'pill',
+      axes: [{ name: 'variant', values: ['solid', 'ghost'] }],
+      slots: [
+        { name: 'root', role: 'container' },
+        { name: 'label', role: 'text' }
+      ],
+      states: ['rest', 'hover', 'disabled'],
+      recipe: {
+        root: [
+          { match: { axes: { variant: 'solid' } }, style: { '--dk-bg': literal('#295dff') } },
+          { match: { axes: { variant: 'solid' }, states: { hover: true } }, style: { '--dk-bg': literal('#1e4be0') } },
+          { match: { axes: { variant: 'ghost' } }, style: { '--dk-bg': literal('transparent') } },
+          { match: { states: { disabled: true } }, style: { '--dk-opacity': literal('0.5') } }
+        ],
+        label: [{ style: { '--dk-fg': literal('#ffffff') } }]
+      }
+    });
+
+    const css = emitComponentCss(spec, theme, { scopeSelector: '[data-theme="light"]' });
+    expect(css).toContain('/* @dkcli/core component: pill (test-theme) */');
+    expect(css).toContain('[data-theme="light"] [data-dk="pill"][data-variant="solid"] {');
+    expect(css).toContain('--dk-bg: #295dff;');
+    expect(css).toContain('[data-dk="pill"][data-variant="solid"]:hover:not([data-disabled="true"]):not(:disabled)');
+    expect(css).toContain('[data-dk="pill"][data-variant="solid"][data-disabled="true"]');
+    expect(css).toContain('[data-dk-slot="label"]');
+
+    const combined = emitComponentsCss([spec], theme, { rootAttribute: 'data-ui' });
+    expect(combined).toContain('[data-ui="pill"][data-variant="ghost"]');
+  });
 });

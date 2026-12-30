@@ -1,15 +1,37 @@
 <script lang="ts">
-  export let direction: 'horizontal' | 'vertical' = 'vertical';
-  export let gap = '0.75rem';
-  export let align = 'stretch';
-  export let justify = 'flex-start';
-  export let wrap = false;
+  import type { HTMLAttributes } from 'svelte/elements';
+
+  interface Props extends HTMLAttributes<HTMLDivElement> {
+    direction?: 'horizontal' | 'vertical';
+    gap?: string;
+    align?: string;
+    justify?: string;
+    wrap?: boolean;
+  }
+
+  let {
+    direction = 'vertical',
+    gap = '0.75rem',
+    align = 'stretch',
+    justify = 'flex-start',
+    wrap = false,
+    class: className = '',
+    style = '',
+    ...restProps
+  }: Props = $props();
 </script>
 
 <div
-  class="dk-stack"
-  style={`--dk-stack-gap:${gap}; --dk-stack-align:${align}; --dk-stack-justify:${justify}; --dk-stack-direction:${direction === 'vertical' ? 'column' : 'row'}; --dk-stack-wrap:${wrap ? 'wrap' : 'nowrap'};`}
+  class={['dk-stack', className].filter(Boolean).join(' ')}
+  style={[
+    `--dk-stack-gap:${gap}; --dk-stack-align:${align}; --dk-stack-justify:${justify}; --dk-stack-direction:${direction === 'vertical' ? 'column' : 'row'}; --dk-stack-wrap:${wrap ? 'wrap' : 'nowrap'};`,
+    style
+  ]
+    .filter(Boolean)
+    .join(' ')}
+  {...restProps}
 >
+  <!-- svelte-ignore slot_element_deprecated (Preserve the legacy slot API.) -->
   <slot />
 </div>
 

@@ -163,14 +163,13 @@ function tokenHex(value: ColorResult | string): string {
 }
 
 function scoreCandidate(
-  seedHex: string,
   tonal: TonalScale,
   neutral: TonalScale,
+  states: StateColors,
   options: Required<Omit<PaletteOptimizeOptions, 'engine' | 'optimize'>>
 ): OptimizedPaletteResult['scores'] {
   const light = semanticLight(tonal, neutral);
   const dark = semanticDark(tonal, neutral);
-  const states = generateStates(options.gamut);
   const uiPairs = [
     [tokenHex(light['on-primary']), tokenHex(light.primary)],
     [tokenHex(light['on-surface']), tokenHex(light.surface)],
@@ -196,9 +195,9 @@ function scoreCandidate(
     }
   );
   const cvdMin = Math.min(distinct.cvd.protan.minDeltaE, distinct.cvd.deutan.minDeltaE, distinct.cvd.tritan.minDeltaE);
-  const harmony = generateHarmony(seedHex, options.goal === 'viz' ? 'triadic' : 'analogous', options.gamut);
+  const harmonyOffsets = HARMONIES[options.goal === 'viz' ? 'triadic' : 'analogous'];
   const harmonySpread =
-    harmony.colors.reduce((sum, color) => sum + Math.abs(color.hueOffset), 0) / harmony.colors.length;
+    harmonyOffsets.reduce((sum, offset) => sum + Math.abs(offset), 0) / harmonyOffsets.length;
 
   return {
     apca: parseFloat((apca / 100).toFixed(3)),
@@ -219,14 +218,14 @@ export function optimizePalette(
   const gamut = options.gamut ?? 'srgb';
   const space = options.space ?? 'oklch';
   const cvdModel = options.cvdModel ?? 'machado';
+  const states = generateStates(gamut);
 
   if (engine === 'basic' || options.optimize === false) {
     const tonal = generateTonal(hex, gamut);
     const neutral = generateNeutral(hex, 0.007, gamut);
-    const states = generateStates(gamut);
     const light = semanticLight(tonal, neutral);
     const dark = semanticDark(tonal, neutral);
-    const scores = scoreCandidate(hex, tonal, neutral, { goal, gamut, space, cvdModel });
+    const scores = scoreCandidate(tonal, neutral, states, { goal, gamut, space, cvdModel });
     scores.total = parseFloat(((scores.apca * 0.4 + scores.distinctness * 0.28 + scores.cvd * 0.2 + scores.harmony * 0.12) * 100).toFixed(1));
     return { seedHex: hex, tonal, neutral, states, light, dark, gamut, space, scores };
   }
@@ -241,6 +240,7 @@ export function optimizePalette(
         seedHex: string;
         tonal: TonalScale;
         neutral: TonalScale;
+        rawScore: number;
         scores: OptimizedPaletteResult['scores'];
       }
     | undefined;
@@ -256,8 +256,8 @@ export function optimizePalette(
         const neutralChroma = goal === 'viz' ? 0.012 : 0.008;
         const tonal = generateTonal(candidateHex, gamut);
         const neutral = generateNeutral(candidateHex, neutralChroma, gamut);
-        const scores = scoreCandidate(candidateHex, tonal, neutral, { goal, gamut, space, cvdModel });
-        scores.total = parseFloat(
+        const scores = scoreCandidate(tonal, neutral, states, { goal, gamut, space, cvdModel });
+        const rawScore = parseFloat(
           (
             scores.apca * 0.42 +
             scores.distinctness * 0.26 +
@@ -265,9 +265,10 @@ export function optimizePalette(
             scores.harmony * 0.1
           ).toFixed(4)
         );
+        scores.total = parseFloat((rawScore * 100).toFixed(1));
 
-        if (!best || scores.total > best.scores.total) {
-          best = { seedHex: candidateHex, tonal, neutral, scores };
+        if (!best || rawScore > best.rawScore) {
+          best = { seedHex: candidateHex, tonal, neutral, rawScore, scores };
         }
       }
     }
@@ -275,7 +276,6 @@ export function optimizePalette(
 
   const tonal = best?.tonal ?? generateTonal(hex, gamut);
   const neutral = best?.neutral ?? generateNeutral(hex, 0.007, gamut);
-  const states = generateStates(gamut);
   const light = semanticLight(tonal, neutral);
   const dark = semanticDark(tonal, neutral);
 
@@ -288,6 +288,6 @@ export function optimizePalette(
     dark,
     gamut,
     space,
-    scores: best?.scores ?? scoreCandidate(hex, tonal, neutral, { goal, gamut, space, cvdModel })
+    scores: best?.scores ?? scoreCandidate(tonal, neutral, states, { goal, gamut, space, cvdModel })
   };
 }

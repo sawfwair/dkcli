@@ -3,6 +3,7 @@
   "version": "0.3.0",
   "description": "Compiled DesignKit themes, aliases, and token emitters.",
   "type": "module",
+  "sideEffects": false,
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -38,6 +39,30 @@
     "./emit-json": {
       "types": "./dist/emit-json.d.ts",
       "import": "./dist/emit-json.js"
+    },
+    "./emit-dtcg": {
+      "types": "./dist/emit-dtcg.d.ts",
+      "import": "./dist/emit-dtcg.js"
+    },
+    "./emit-tailwind": {
+      "types": "./dist/emit-tailwind.d.ts",
+      "import": "./dist/emit-tailwind.js"
+    },
+    "./diff-themes": {
+      "types": "./dist/diff-themes.d.ts",
+      "import": "./dist/diff-themes.js"
+    },
+    "./emit-specimen": {
+      "types": "./dist/emit-specimen.d.ts",
+      "import": "./dist/emit-specimen.js"
+    },
+    "./emit-ts": {
+      "types": "./dist/emit-ts.d.ts",
+      "import": "./dist/emit-ts.js"
+    },
+    "./emit-figma": {
+      "types": "./dist/emit-figma.d.ts",
+      "import": "./dist/emit-figma.js"
     },
     "./package.json": "./package.json"
   },

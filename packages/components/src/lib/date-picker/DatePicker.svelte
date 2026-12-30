@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { run } from 'svelte/legacy';
   import { createEventDispatcher, tick, untrack } from 'svelte';
   import type { ThemeContract } from '@dkcli/core';
+  import { getThemeContext, resolveComponentTheme } from '../shared/theme-context.js';
 
   import {
     addMonths,
@@ -19,7 +19,7 @@
   import RequiredSelection from '../primitives/RequiredSelection.svelte';
   import {
     DEFAULT_DATE_PICKER_THEME,
-    createDatePickerRegistration,
+    getDatePickerCompiledStyles,
     getDatePickerRecipeCase,
     serializeDatePickerSlotStyles
   } from './date-picker.recipe.js';
@@ -63,11 +63,10 @@
     max = $bindable(undefined),
     disabledDates = $bindable([]),
     weekStartsOn = $bindable(0),
-    theme = $bindable(DEFAULT_DATE_PICKER_THEME),
+    theme = $bindable(undefined),
     onChange = $bindable(undefined)
   }: Props = $props();
-
-  const defaultRegistration = createDatePickerRegistration(DEFAULT_DATE_PICKER_THEME);
+  const inheritedTheme = getThemeContext();
   const localId = `dk-date-picker-${uid}`;
 
   let currentValue = $state(untrack(() => value));
@@ -214,11 +213,10 @@
       void syncPositionAndFocus();
     }
   }
-  let registration = $derived(theme.name === DEFAULT_DATE_PICKER_THEME.name
-        ? defaultRegistration
-        : createDatePickerRegistration(theme));
+  const activeTheme = $derived(resolveComponentTheme(theme, inheritedTheme, DEFAULT_DATE_PICKER_THEME));
+  const styles = $derived(getDatePickerCompiledStyles(activeTheme));
   let fieldId = $derived(id ?? localId);
-  run(() => {
+  $effect.pre(() => {
     if (value !== previousValue) {
       currentValue = value;
       previousValue = value;
@@ -229,7 +227,7 @@
     }
   });
   let invalid = $derived(Boolean(error));
-  let compiledCase = $derived(getDatePickerRecipeCase(registration.recipe, { size }));
+  let compiledCase = $derived(getDatePickerRecipeCase(styles, { size }));
   let slotStyles = $derived(serializeDatePickerSlotStyles(compiledCase));
   let describedBy = $derived(error ? `${fieldId}-error` : description ? `${fieldId}-description` : undefined);
   let calendar = $derived(buildCalendarMonth({
@@ -241,12 +239,12 @@
     focusedDate,
     weekStartsOn
   }));
-  run(() => {
+  $effect.pre(() => {
     if (internalOpen) {
       void syncPositionAndFocus();
     }
   });
-  run(() => {
+  $effect.pre(() => {
     if (disabled) internalOpen = false;
   });
 </script>

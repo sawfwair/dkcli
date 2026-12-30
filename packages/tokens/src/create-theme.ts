@@ -1,9 +1,12 @@
 import {
+  SPRING_PRESETS,
   STOPS,
   generateFluidScale,
+  generateSpring,
   optimizePalette,
   resolveRatio,
   type FluidScaleStep,
+  type Gamut,
   type ThemeContract,
   type ThemeFamily,
   type ThemeSeed
@@ -13,17 +16,30 @@ import {
 export type CreateThemeOptions = {
   name: string;
   seed: ThemeSeed;
+  gamut?: Gamut;
 };
 
-const MOTION_DURATIONS: Record<ThemeSeed['motion'], { fast: string; normal: string; slow: string }> = {
+const MOTION_DURATIONS: Record<string, { fast: string; normal: string; slow: string }> = {
   snappy: { fast: '120ms', normal: '200ms', slow: '320ms' },
   calm: { fast: '180ms', normal: '300ms', slow: '480ms' },
   expressive: { fast: '160ms', normal: '280ms', slow: '440ms' },
   reduced: { fast: '0ms', normal: '0ms', slow: '0ms' }
 };
 
-function colorHex(value: string | { hex: string }): string {
-  return typeof value === 'string' ? value : value.hex;
+function compactEasing(value: string): string {
+  return value.replace(/\s+/g, ' ').trim();
+}
+
+const MOTION_EASINGS: Record<string, string> = {
+  snappy: compactEasing(generateSpring(SPRING_PRESETS.snappy, 24).linear),
+  calm: compactEasing(generateSpring(SPRING_PRESETS.gentle, 24).linear),
+  expressive: compactEasing(generateSpring(SPRING_PRESETS.bounce, 24).linear),
+  reduced: 'linear'
+};
+
+function colorValue(value: string | { hex: string; css: string }, gamut: Gamut): string {
+  if (typeof value === 'string') return value;
+  return gamut === 'srgb' ? value.hex : value.css;
 }
 
 function familyFromScale(scale: FluidScaleStep[]): ThemeFamily {
@@ -35,15 +51,18 @@ function scaleValue(scale: FluidScaleStep[], name: string, fallback: string): st
 }
 
 /** Compiles token families and semantic aliases from a theme seed. */
-export function createTheme({ name, seed: inputSeed }: CreateThemeOptions): ThemeContract {
+export function createTheme({ name, seed: inputSeed, gamut = 'srgb' }: CreateThemeOptions): ThemeContract {
   const seed = { ...inputSeed };
   const motionDurations = Object.hasOwn(MOTION_DURATIONS, seed.motion)
     ? MOTION_DURATIONS[seed.motion]
     : MOTION_DURATIONS.snappy;
+  const motionEasing = Object.hasOwn(MOTION_EASINGS, seed.motion)
+    ? MOTION_EASINGS[seed.motion]
+    : MOTION_EASINGS.snappy;
   const optimized = optimizePalette(seed.color, {
     engine: 'advanced',
     goal: 'ui',
-    gamut: 'srgb',
+    gamut,
     space: 'oklch',
     cvdModel: 'machado',
     optimize: true
@@ -77,11 +96,11 @@ export function createTheme({ name, seed: inputSeed }: CreateThemeOptions): Them
 
   const color: ThemeFamily = Object.fromEntries([
     ...STOPS.flatMap((stop) => [
-      [`primary-${stop}`, optimized.tonal[stop].hex],
-      [`neutral-${stop}`, optimized.neutral[stop].hex]
+      [`primary-${stop}`, colorValue(optimized.tonal[stop], gamut)],
+      [`neutral-${stop}`, colorValue(optimized.neutral[stop], gamut)]
     ]),
-    ...Object.entries(optimized.states).map(([token, value]) => [token, colorHex(value)]),
-    ...Object.entries(semantic ?? {}).map(([token, value]) => [token, colorHex(value)])
+    ...Object.entries(optimized.states).map(([token, value]) => [token, colorValue(value, gamut)]),
+    ...Object.entries(semantic ?? {}).map(([token, value]) => [token, colorValue(value, gamut)])
   ]);
 
   return {
@@ -112,7 +131,8 @@ export function createTheme({ name, seed: inputSeed }: CreateThemeOptions): Them
       },
       motion: {
         preset: seed.motion,
-        ...motionDurations
+        ...motionDurations,
+        easing: motionEasing
       },
       state: {
         mode: seed.mode,

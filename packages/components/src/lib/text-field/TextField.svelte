@@ -1,9 +1,10 @@
 <script lang="ts">
   import { createEventDispatcher } from 'svelte';
   import type { ThemeContract } from '@dkcli/core';
+  import { getThemeContext, resolveComponentTheme } from '../shared/theme-context.js';
 
   import { FieldFrame } from '../primitives/index.js';
-  import { DEFAULT_TEXT_FIELD_THEME, createTextFieldRegistration, getTextFieldRecipeCase, serializeTextFieldSlotStyles } from './text-field.recipe.js';
+  import { DEFAULT_TEXT_FIELD_THEME, getTextFieldCompiledStyles, getTextFieldRecipeCase, serializeTextFieldSlotStyles } from './text-field.recipe.js';
   import type { TextFieldSize } from './text-field.spec.js';
 
   interface $$Slots {
@@ -45,17 +46,17 @@
     type = $bindable('text'),
     value = $bindable(''),
     size = $bindable('md'),
-    theme = $bindable(DEFAULT_TEXT_FIELD_THEME),
+    theme = $bindable(undefined),
     onChange = $bindable(undefined)
   }: Props = $props();
-
-  const defaultRegistration = createTextFieldRegistration(DEFAULT_TEXT_FIELD_THEME);
+  const inheritedTheme = getThemeContext();
   const localId = `dk-text-field-${uid}`;
 
-  let registration = $derived(theme.name === DEFAULT_TEXT_FIELD_THEME.name ? defaultRegistration : createTextFieldRegistration(theme));
+  const activeTheme = $derived(resolveComponentTheme(theme, inheritedTheme, DEFAULT_TEXT_FIELD_THEME));
+  const styles = $derived(getTextFieldCompiledStyles(activeTheme));
   let fieldId = $derived(id ?? localId);
   let invalid = $derived(Boolean(error));
-  let compiledCase = $derived(getTextFieldRecipeCase(registration.recipe, { size }));
+  let compiledCase = $derived(getTextFieldRecipeCase(styles, { size }));
   let slotStyles = $derived(serializeTextFieldSlotStyles(compiledCase));
   let describedBy = $derived(error ? `${fieldId}-error` : description ? `${fieldId}-description` : undefined);
 

@@ -1,4 +1,4 @@
-<script context="module" lang="ts">
+<script module lang="ts">
   export type SideNavItem = {
     id: string;
     label: string;
@@ -11,7 +11,8 @@
 </script>
 
 <script lang="ts">
-  import { createEventDispatcher, tick } from 'svelte';
+  import { createEventDispatcher, tick, untrack } from 'svelte';
+  import type { HTMLAttributes } from 'svelte/elements';
   import type { ThemeContract } from '@dkcli/core';
 
   import {
@@ -21,48 +22,61 @@
     type FlatHierarchyItem,
     type HierarchyItem
   } from '../internal/behavior/index.js';
+  import { getThemeContext, resolveComponentTheme } from '../shared/theme-context.js';
   import {
     DEFAULT_SIDE_NAV_THEME,
-    createSideNavRegistration,
+    getSideNavCompiledStyles,
     getSideNavRecipeCase,
     serializeSideNavSlotStyles
   } from './side-nav.recipe.js';
 
   const dispatch = createEventDispatcher<{ change: { id: string } }>();
 
-  export let items: SideNavItem[] = [];
-  export let activeId: string | undefined = undefined;
-  export let collapsed = false;
-  export let theme: ThemeContract = DEFAULT_SIDE_NAV_THEME;
-  export let onChange: ((detail: { id: string }) => void) | undefined = undefined;
-
-  const defaultRegistration = createSideNavRegistration(DEFAULT_SIDE_NAV_THEME);
-
-  let registration = defaultRegistration;
-  let compiledCase = getSideNavRecipeCase(defaultRegistration.recipe);
-  let slotStyles = serializeSideNavSlotStyles(compiledCase);
-  let internalActiveId = activeId;
-  let previousActiveId = activeId;
-  let internalExpandedIds: string[] = [];
-  let itemRefs: HTMLButtonElement[] = [];
-
-  $: registration =
-    theme.name === DEFAULT_SIDE_NAV_THEME.name ? defaultRegistration : createSideNavRegistration(theme);
-  $: compiledCase = getSideNavRecipeCase(registration.recipe);
-  $: slotStyles = serializeSideNavSlotStyles(compiledCase);
-  $: if (activeId !== previousActiveId) {
-    internalActiveId = activeId;
-    previousActiveId = activeId;
-    if (activeId) {
-      internalExpandedIds = [...new Set([...internalExpandedIds, ...ancestorIds(items, activeId)])];
-    }
+  interface Props extends Omit<HTMLAttributes<HTMLElement>, 'onchange'> {
+    items?: SideNavItem[];
+    activeId?: string | undefined;
+    collapsed?: boolean;
+    theme?: ThemeContract;
+    onChange?: ((detail: { id: string }) => void) | undefined;
   }
-  $: visibleItems = collapsed
-    ? flattenHierarchy(items as HierarchyItem[], [], 0).filter((entry) => entry.depth === 0)
-    : flattenHierarchy(items as HierarchyItem[], internalExpandedIds, 0);
-  $: activeIndex = Math.max(
-    0,
-    visibleItems.findIndex((entry) => entry.id === internalActiveId)
+
+  let {
+    items = [],
+    activeId = $bindable(undefined),
+    collapsed = false,
+    theme = undefined,
+    onChange = undefined,
+    class: className = '',
+    style = '',
+    ...restProps
+  }: Props = $props();
+
+  const inheritedTheme = getThemeContext();
+
+  let internalActiveId = $state<string | undefined>(untrack(() => activeId));
+  let previousActiveId = $state<string | undefined>(untrack(() => activeId));
+  let internalExpandedIds = $state<string[]>([]);
+  let itemRefs = $state<HTMLButtonElement[]>([]);
+
+  const activeTheme = $derived(resolveComponentTheme(theme, inheritedTheme, DEFAULT_SIDE_NAV_THEME));
+  const styles = $derived(getSideNavCompiledStyles(activeTheme));
+  const compiledCase = $derived(getSideNavRecipeCase(styles));
+  const slotStyles = $derived(serializeSideNavSlotStyles(compiledCase));
+
+  $effect.pre(() => {
+    if (activeId !== previousActiveId) {
+      internalActiveId = activeId;
+      previousActiveId = activeId;
+      if (activeId) {
+        internalExpandedIds = [...new Set([...internalExpandedIds, ...ancestorIds(items, activeId)])];
+      }
+    }
+  });
+
+  const visibleItems = $derived(
+    collapsed
+      ? flattenHierarchy(items as HierarchyItem[], [], 0).filter((entry) => entry.depth === 0)
+      : flattenHierarchy(items as HierarchyItem[], internalExpandedIds, 0)
   );
 
   function ancestorIds(tree: SideNavItem[], id: string, parents: string[] = []): string[] {
@@ -144,7 +158,12 @@
   }
 </script>
 
-<nav class="side-nav" style={slotStyles.root} aria-label="Side navigation">
+<nav
+  class={['side-nav', className].filter(Boolean).join(' ')}
+  style={[slotStyles.root, style].filter(Boolean).join(' ')}
+  aria-label="Side navigation"
+  {...restProps}
+>
   <ul class="side-nav-list">
     {#each visibleItems as entry, index (entry.id)}
       <li class="side-nav-row">

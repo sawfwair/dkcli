@@ -1,11 +1,31 @@
 <script lang="ts">
-  export let as: 'span' | 'p' | 'label' | 'legend' = 'span';
-  export let size = '1rem';
-  export let weight = '500';
-  export let tone: 'default' | 'muted' | 'danger' = 'default';
+  import type { HTMLAttributes } from 'svelte/elements';
+
+  interface Props extends HTMLAttributes<HTMLElement> {
+    as?: 'span' | 'p' | 'label' | 'legend';
+    size?: string;
+    weight?: string;
+    tone?: 'default' | 'muted' | 'danger';
+  }
+
+  let {
+    as = 'span',
+    size = '1rem',
+    weight = '500',
+    tone = 'default',
+    class: className = '',
+    style = '',
+    ...restProps
+  }: Props = $props();
 </script>
 
-<svelte:element this={as} class={`dk-text tone-${tone}`} style={`--dk-text-size:${size}; --dk-text-weight:${weight};`}>
+<svelte:element
+  this={as}
+  class={['dk-text', `tone-${tone}`, className].filter(Boolean).join(' ')}
+  style={[`--dk-text-size:${size}; --dk-text-weight:${weight};`, style].filter(Boolean).join(' ')}
+  {...restProps}
+>
+  <!-- svelte-ignore slot_element_deprecated (Preserve the legacy slot API.) -->
   <slot />
 </svelte:element>
 

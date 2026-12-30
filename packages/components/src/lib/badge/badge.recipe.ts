@@ -1,7 +1,7 @@
-import type { CompiledComponentCase, CompiledComponentRecipe, ThemeContract } from '@dkcli/core';
+import type { CompiledComponentCase, CompiledComponentStyles, ThemeContract } from '@dkcli/core';
 
 import { createComponentRegistration, type ComponentRegistration } from '../contracts.js';
-import { getCompiledCase, serializeCompiledSlotStyles } from '../shared/recipe.js';
+import { getCompiledCase, getCompiledComponentStyles, getComponentCaseKeys, serializeCompiledSlotStyles } from '../shared/recipe.js';
 import { DEFAULT_COMPONENT_THEME } from '../shared/theme.js';
 import { badgeSpec, type BadgeEmphasis, type BadgeSize, type BadgeTone } from './badge.spec.js';
 
@@ -20,8 +20,15 @@ export function createBadgeRegistration(theme: ThemeContract = DEFAULT_BADGE_THE
   });
 }
 
+
+export function getBadgeCompiledStyles(
+  theme: ThemeContract = DEFAULT_BADGE_THEME
+): CompiledComponentStyles {
+  return getCompiledComponentStyles(badgeSpec, theme);
+}
+
 export function getBadgeRecipeCase(
-  recipe: CompiledComponentRecipe,
+  recipe: Pick<CompiledComponentStyles, 'cases'>,
   axes: BadgeCaseAxes
 ): CompiledComponentCase {
   return getCompiledCase(recipe, axes, 'Badge');
@@ -31,4 +38,4 @@ export function serializeBadgeSlotStyles(compiledCase: CompiledComponentCase): R
   return serializeCompiledSlotStyles(compiledCase);
 }
 
-export const BADGE_CASE_KEYS = Object.keys(createBadgeRegistration(DEFAULT_BADGE_THEME).recipe.cases);
+export const BADGE_CASE_KEYS = getComponentCaseKeys(badgeSpec);

@@ -3,6 +3,7 @@
   "version": "0.3.0",
   "description": "Framework-agnostic DesignKit math, proofs, specs, and recipe compilation.",
   "type": "module",
+  "sideEffects": false,
   "license": "MIT",
   "repository": {
     "type": "git",

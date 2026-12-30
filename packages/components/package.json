@@ -3,6 +3,10 @@
   "version": "0.2.5",
   "description": "Svelte 5 DesignKit components with proof-backed recipes and theme-driven styling.",
   "type": "module",
+  "sideEffects": [
+    "**/*.svelte",
+    "**/*.css"
+  ],
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -218,6 +222,11 @@
       "svelte": "./dist/tree-view/index.js",
       "import": "./dist/tree-view/index.js"
     },
+    "./theme-provider": {
+      "types": "./dist/theme-provider/index.d.ts",
+      "svelte": "./dist/theme-provider/index.js",
+      "import": "./dist/theme-provider/index.js"
+    },
     "./primitives": {
       "types": "./dist/primitives/index.d.ts",
       "svelte": "./dist/primitives/index.js",
@@ -244,7 +253,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "svelte-package --output dist && node ../../scripts/prune-components-dist.mjs dist && publint",
+    "build": "svelte-package --tsconfig ./tsconfig.build.json --output dist && node ../../scripts/prune-components-dist.mjs dist && publint",
     "pack:dry": "env -u npm_config_link_workspace_packages npm_config_cache=../../.npm-cache npm pack --dry-run",
     "prepublishOnly": "node ../../scripts/check-package-contents.mjs components",
     "publint": "publint"

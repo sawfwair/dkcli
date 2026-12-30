@@ -1,7 +1,7 @@
-import type { CompiledComponentCase, CompiledComponentRecipe, ThemeContract } from '@dkcli/core';
+import type { CompiledComponentCase, CompiledComponentStyles, ThemeContract } from '@dkcli/core';
 
 import { createComponentRegistration, type ComponentRegistration } from '../contracts.js';
-import { getCompiledCase, serializeCompiledSlotStyles } from '../shared/recipe.js';
+import { getCompiledCase, getCompiledComponentStyles, getComponentCaseKeys, serializeCompiledSlotStyles } from '../shared/recipe.js';
 import { DEFAULT_COMPONENT_THEME } from '../shared/theme.js';
 import { switchSpec, type SwitchSize } from './switch.spec.js';
 
@@ -18,8 +18,15 @@ export function createSwitchRegistration(theme: ThemeContract = DEFAULT_SWITCH_T
   });
 }
 
+
+export function getSwitchCompiledStyles(
+  theme: ThemeContract = DEFAULT_SWITCH_THEME
+): CompiledComponentStyles {
+  return getCompiledComponentStyles(switchSpec, theme);
+}
+
 export function getSwitchRecipeCase(
-  recipe: CompiledComponentRecipe,
+  recipe: Pick<CompiledComponentStyles, 'cases'>,
   axes: SwitchCaseAxes
 ): CompiledComponentCase {
   return getCompiledCase(recipe, axes, 'Switch');
@@ -29,4 +36,4 @@ export function serializeSwitchSlotStyles(compiledCase: CompiledComponentCase): 
   return serializeCompiledSlotStyles(compiledCase);
 }
 
-export const SWITCH_CASE_KEYS = Object.keys(createSwitchRegistration(DEFAULT_SWITCH_THEME).recipe.cases);
+export const SWITCH_CASE_KEYS = getComponentCaseKeys(switchSpec);

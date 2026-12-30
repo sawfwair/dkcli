@@ -1,27 +1,51 @@
 <script lang="ts">
-  export let label: string | undefined = undefined;
-  export let description: string | undefined = undefined;
-  export let error: string | undefined = undefined;
-  export let required = false;
-  export let disabled = false;
-  export let invalid = false;
-  export let fieldId: string;
-  export let rootStyle = '';
-  export let labelStyle = '';
-  export let descriptionStyle = '';
-  export let errorStyle = '';
-  export let leadingStyle = '';
-  export let trailingStyle = '';
+  import type { HTMLAttributes } from 'svelte/elements';
 
-  $: descriptionId = description ? `${fieldId}-description` : undefined;
-  $: errorId = error ? `${fieldId}-error` : undefined;
+  interface Props extends HTMLAttributes<HTMLDivElement> {
+    label?: string | undefined;
+    description?: string | undefined;
+    error?: string | undefined;
+    required?: boolean;
+    disabled?: boolean;
+    invalid?: boolean;
+    fieldId: string;
+    rootStyle?: string;
+    labelStyle?: string;
+    descriptionStyle?: string;
+    errorStyle?: string;
+    leadingStyle?: string;
+    trailingStyle?: string;
+  }
+
+  let {
+    label = undefined,
+    description = undefined,
+    error = undefined,
+    required = false,
+    disabled = false,
+    invalid = false,
+    fieldId,
+    rootStyle = '',
+    labelStyle = '',
+    descriptionStyle = '',
+    errorStyle = '',
+    leadingStyle = '',
+    trailingStyle = '',
+    class: className = '',
+    style = '',
+    ...restProps
+  }: Props = $props();
+
+  const descriptionId = $derived(description ? `${fieldId}-description` : undefined);
+  const errorId = $derived(error ? `${fieldId}-error` : undefined);
 </script>
 
 <div
-  class="dk-field-frame"
-  style={rootStyle}
+  class={['dk-field-frame', className].filter(Boolean).join(' ')}
+  style={[rootStyle, style].filter(Boolean).join(' ')}
   data-disabled={disabled}
   data-invalid={invalid}
+  {...restProps}
 >
   {#if label}
     <label class="field-label" style={labelStyle} for={fieldId}>
@@ -35,16 +59,19 @@
   <div class="field-control-shell">
     {#if $$slots.leading}
       <span class="field-addon" style={leadingStyle}>
+        <!-- svelte-ignore slot_element_deprecated (Preserve the legacy named-slot API.) -->
         <slot name="leading" />
       </span>
     {/if}
 
     <div class="field-control">
+      <!-- svelte-ignore slot_element_deprecated (Preserve the legacy slot API.) -->
       <slot />
     </div>
 
     {#if $$slots.trailing}
       <span class="field-addon" style={trailingStyle}>
+        <!-- svelte-ignore slot_element_deprecated (Preserve the legacy named-slot API.) -->
         <slot name="trailing" />
       </span>
     {/if}

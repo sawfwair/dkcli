@@ -1,0 +1,19 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@dkcli/core": [
+        "packages/core/dist/index.d.ts"
+      ],
+      "@dkcli/core/*": [
+        "packages/core/dist/*"
+      ],
+      "@dkcli/tokens": [
+        "packages/tokens/dist/index.d.ts"
+      ],
+      "@dkcli/tokens/*": [
+        "packages/tokens/dist/*"
+      ]
+    }
+  }
+}

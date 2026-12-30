@@ -1,4 +1,4 @@
-<script context="module" lang="ts">
+<script module lang="ts">
   export type StepperItem = {
     id: string;
     label: string;
@@ -8,13 +8,15 @@
 </script>
 
 <script lang="ts">
-  import { createEventDispatcher, tick } from 'svelte';
+  import { createEventDispatcher, tick, untrack } from 'svelte';
+  import type { HTMLAttributes } from 'svelte/elements';
   import type { ThemeContract } from '@dkcli/core';
 
   import { moveRovingIndex } from '../internal/behavior/index.js';
+  import { getThemeContext, resolveComponentTheme } from '../shared/theme-context.js';
   import {
     DEFAULT_STEPPER_THEME,
-    createStepperRegistration,
+    getStepperCompiledStyles,
     getStepperRecipeCase,
     serializeStepperSlotStyles
   } from './stepper.recipe.js';
@@ -22,34 +24,58 @@
 
   const dispatch = createEventDispatcher<{ change: { value: string } }>();
 
-  export let items: StepperItem[] = [];
-  export let value: string | undefined = undefined;
-  export let orientation: StepperOrientation = 'horizontal';
-  export let interactive = true;
-  export let size: StepperSize = 'md';
-  export let theme: ThemeContract = DEFAULT_STEPPER_THEME;
-  export let onChange: ((detail: { value: string }) => void) | undefined = undefined;
-
-  const defaultRegistration = createStepperRegistration(DEFAULT_STEPPER_THEME);
-
-  let registration = defaultRegistration;
-  let currentValue = value;
-  let previousValue = value;
-  let focusedIndex = 0;
-  let itemRefs: HTMLButtonElement[] = [];
-  let compiledCase = getStepperRecipeCase(defaultRegistration.recipe, { size, orientation });
-  let slotStyles = serializeStepperSlotStyles(compiledCase);
-
-  $: registration =
-    theme.name === DEFAULT_STEPPER_THEME.name ? defaultRegistration : createStepperRegistration(theme);
-  $: if (value !== previousValue) {
-    currentValue = value;
-    previousValue = value;
+  interface Props extends Omit<HTMLAttributes<HTMLElement>, 'onchange'> {
+    items?: StepperItem[];
+    value?: string | undefined;
+    orientation?: StepperOrientation;
+    interactive?: boolean;
+    size?: StepperSize;
+    theme?: ThemeContract;
+    onChange?: ((detail: { value: string }) => void) | undefined;
   }
-  $: currentValue = currentValue ?? items.find((item) => item.status === 'current')?.id ?? items[0]?.id;
-  $: focusedIndex = Math.max(0, items.findIndex((item) => item.id === currentValue));
-  $: compiledCase = getStepperRecipeCase(registration.recipe, { size, orientation });
-  $: slotStyles = serializeStepperSlotStyles(compiledCase);
+
+  let {
+    items = [],
+    value = $bindable(undefined),
+    orientation = 'horizontal',
+    interactive = true,
+    size = 'md',
+    theme = undefined,
+    onChange = undefined,
+    class: className = '',
+    style = '',
+    ...restProps
+  }: Props = $props();
+
+  const inheritedTheme = getThemeContext();
+
+  let currentValue = $state<string | undefined>(
+    untrack(() => value ?? items.find((item) => item.status === 'current')?.id ?? items[0]?.id)
+  );
+  let previousValue = $state<string | undefined>(untrack(() => value));
+  let focusedIndex = $state(
+    untrack(() => {
+      const initial = value ?? items.find((item) => item.status === 'current')?.id ?? items[0]?.id;
+      return Math.max(0, items.findIndex((item) => item.id === initial));
+    })
+  );
+  let itemRefs = $state<HTMLButtonElement[]>([]);
+
+  const activeTheme = $derived(resolveComponentTheme(theme, inheritedTheme, DEFAULT_STEPPER_THEME));
+  const styles = $derived(getStepperCompiledStyles(activeTheme));
+  const compiledCase = $derived(getStepperRecipeCase(styles, { size, orientation }));
+  const slotStyles = $derived(serializeStepperSlotStyles(compiledCase));
+
+  $effect.pre(() => {
+    if (value !== previousValue) {
+      currentValue = value;
+      previousValue = value;
+    }
+    if (currentValue === undefined) {
+      currentValue = items.find((item) => item.status === 'current')?.id ?? items[0]?.id;
+    }
+    focusedIndex = Math.max(0, items.findIndex((item) => item.id === currentValue));
+  });
 
   async function focusItem(index: number): Promise<void> {
     await tick();
@@ -62,6 +88,7 @@
     }
     currentValue = nextValue;
     value = nextValue;
+    previousValue = nextValue;
     onChange?.({ value: nextValue });
     dispatch('change', { value: nextValue });
   }
@@ -99,7 +126,13 @@
   }
 </script>
 
-<nav class="dk-stepper" style={slotStyles.root} data-orientation={orientation} aria-label="Progress">
+<nav
+  class={['dk-stepper', className].filter(Boolean).join(' ')}
+  style={[slotStyles.root, style].filter(Boolean).join(' ')}
+  data-orientation={orientation}
+  aria-label="Progress"
+  {...restProps}
+>
   <ol
     class="stepper-track"
     style={slotStyles.track}

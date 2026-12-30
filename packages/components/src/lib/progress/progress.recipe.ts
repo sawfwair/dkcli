@@ -1,7 +1,7 @@
-import type { CompiledComponentCase, CompiledComponentRecipe, ThemeContract } from '@dkcli/core';
+import type { CompiledComponentCase, CompiledComponentStyles, ThemeContract } from '@dkcli/core';
 
 import { createComponentRegistration, type ComponentRegistration } from '../contracts.js';
-import { getCompiledCase, serializeCompiledSlotStyles } from '../shared/recipe.js';
+import { getCompiledCase, getCompiledComponentStyles, getComponentCaseKeys, serializeCompiledSlotStyles } from '../shared/recipe.js';
 import { DEFAULT_COMPONENT_THEME } from '../shared/theme.js';
 import { progressSpec, type ProgressSize, type ProgressTone } from './progress.spec.js';
 
@@ -21,8 +21,15 @@ export function createProgressRegistration(
   });
 }
 
+
+export function getProgressCompiledStyles(
+  theme: ThemeContract = DEFAULT_PROGRESS_THEME
+): CompiledComponentStyles {
+  return getCompiledComponentStyles(progressSpec, theme);
+}
+
 export function getProgressRecipeCase(
-  recipe: CompiledComponentRecipe,
+  recipe: Pick<CompiledComponentStyles, 'cases'>,
   axes: ProgressCaseAxes
 ): CompiledComponentCase {
   return getCompiledCase(recipe, axes, 'Progress');
@@ -32,4 +39,4 @@ export function serializeProgressSlotStyles(compiledCase: CompiledComponentCase)
   return serializeCompiledSlotStyles(compiledCase);
 }
 
-export const PROGRESS_CASE_KEYS = Object.keys(createProgressRegistration(DEFAULT_PROGRESS_THEME).recipe.cases);
+export const PROGRESS_CASE_KEYS = getComponentCaseKeys(progressSpec);

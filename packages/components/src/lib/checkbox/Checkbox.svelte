@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { run } from 'svelte/legacy';
   import { createEventDispatcher } from 'svelte';
   import type { ThemeContract } from '@dkcli/core';
+  import { getThemeContext, resolveComponentTheme } from '../shared/theme-context.js';
 
-  import { DEFAULT_CHECKBOX_THEME, createCheckboxRegistration, getCheckboxRecipeCase, serializeCheckboxSlotStyles } from './checkbox.recipe.js';
+  import { DEFAULT_CHECKBOX_THEME, getCheckboxCompiledStyles, getCheckboxRecipeCase, serializeCheckboxSlotStyles } from './checkbox.recipe.js';
   import type { CheckboxSize } from './checkbox.spec.js';
 
   const uid = $props.id();
@@ -38,21 +38,21 @@
     name = $bindable(undefined),
     id = $bindable(undefined),
     size = $bindable('md'),
-    theme = $bindable(DEFAULT_CHECKBOX_THEME),
+    theme = $bindable(undefined),
     onChange = $bindable(undefined)
   }: Props = $props();
-
-  const defaultRegistration = createCheckboxRegistration(DEFAULT_CHECKBOX_THEME);
+  const inheritedTheme = getThemeContext();
   const localId = `dk-checkbox-${uid}`;
 
   let inputEl: HTMLInputElement | null = $state(null);
 
-  let registration = $derived(theme.name === DEFAULT_CHECKBOX_THEME.name ? defaultRegistration : createCheckboxRegistration(theme));
+  const activeTheme = $derived(resolveComponentTheme(theme, inheritedTheme, DEFAULT_CHECKBOX_THEME));
+  const styles = $derived(getCheckboxCompiledStyles(activeTheme));
   let fieldId = $derived(id ?? localId);
   let invalid = $derived(Boolean(error));
-  let compiledCase = $derived(getCheckboxRecipeCase(registration.recipe, { size }));
+  let compiledCase = $derived(getCheckboxRecipeCase(styles, { size }));
   let slotStyles = $derived(serializeCheckboxSlotStyles(compiledCase));
-  run(() => {
+  $effect.pre(() => {
     if (inputEl) {
       inputEl.indeterminate = indeterminate;
     }

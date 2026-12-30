@@ -1,7 +1,7 @@
-import type { CompiledComponentCase, CompiledComponentRecipe, ThemeContract } from '@dkcli/core';
+import type { CompiledComponentCase, CompiledComponentStyles, ThemeContract } from '@dkcli/core';
 
 import { createComponentRegistration, type ComponentRegistration } from '../contracts.js';
-import { getCompiledCase, serializeCompiledSlotStyles } from '../shared/recipe.js';
+import { getCompiledCase, getCompiledComponentStyles, getComponentCaseKeys, serializeCompiledSlotStyles } from '../shared/recipe.js';
 import { DEFAULT_COMPONENT_THEME } from '../shared/theme.js';
 import { dataChartSpec, type DataChartType } from './data-chart.spec.js';
 
@@ -20,8 +20,15 @@ export function createDataChartRegistration(
   });
 }
 
+
+export function getDataChartCompiledStyles(
+  theme: ThemeContract = DEFAULT_DATA_CHART_THEME
+): CompiledComponentStyles {
+  return getCompiledComponentStyles(dataChartSpec, theme);
+}
+
 export function getDataChartRecipeCase(
-  recipe: CompiledComponentRecipe,
+  recipe: Pick<CompiledComponentStyles, 'cases'>,
   axes: DataChartCaseAxes = { type: 'line' }
 ): CompiledComponentCase {
   return getCompiledCase(recipe, axes, 'DataChart');
@@ -31,4 +38,4 @@ export function serializeDataChartSlotStyles(compiledCase: CompiledComponentCase
   return serializeCompiledSlotStyles(compiledCase);
 }
 
-export const DATA_CHART_CASE_KEYS = Object.keys(createDataChartRegistration(DEFAULT_DATA_CHART_THEME).recipe.cases);
+export const DATA_CHART_CASE_KEYS = getComponentCaseKeys(dataChartSpec);

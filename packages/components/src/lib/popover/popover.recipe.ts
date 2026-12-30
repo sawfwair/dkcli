@@ -1,7 +1,7 @@
-import type { CompiledComponentCase, CompiledComponentRecipe, ThemeContract } from '@dkcli/core';
+import type { CompiledComponentCase, CompiledComponentStyles, ThemeContract } from '@dkcli/core';
 
 import { createComponentRegistration, type ComponentRegistration } from '../contracts.js';
-import { getCompiledCase, serializeCompiledSlotStyles } from '../shared/recipe.js';
+import { getCompiledCase, getCompiledComponentStyles, getComponentCaseKeys, serializeCompiledSlotStyles } from '../shared/recipe.js';
 import { DEFAULT_COMPONENT_THEME } from '../shared/theme.js';
 import { popoverSpec, type PopoverSize } from './popover.spec.js';
 
@@ -18,8 +18,15 @@ export function createPopoverRegistration(theme: ThemeContract = DEFAULT_POPOVER
   });
 }
 
+
+export function getPopoverCompiledStyles(
+  theme: ThemeContract = DEFAULT_POPOVER_THEME
+): CompiledComponentStyles {
+  return getCompiledComponentStyles(popoverSpec, theme);
+}
+
 export function getPopoverRecipeCase(
-  recipe: CompiledComponentRecipe,
+  recipe: Pick<CompiledComponentStyles, 'cases'>,
   axes: PopoverCaseAxes
 ): CompiledComponentCase {
   return getCompiledCase(recipe, axes, 'Popover');
@@ -29,4 +36,4 @@ export function serializePopoverSlotStyles(compiledCase: CompiledComponentCase):
   return serializeCompiledSlotStyles(compiledCase);
 }
 
-export const POPOVER_CASE_KEYS = Object.keys(createPopoverRegistration(DEFAULT_POPOVER_THEME).recipe.cases);
+export const POPOVER_CASE_KEYS = getComponentCaseKeys(popoverSpec);

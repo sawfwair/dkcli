@@ -1,47 +1,62 @@
 <script lang="ts">
+  import type { HTMLAttributes } from 'svelte/elements';
   import type { ThemeContract } from '@dkcli/core';
 
+  import { getThemeContext, resolveComponentTheme } from '../shared/theme-context.js';
   import {
     DEFAULT_AVATAR_THEME,
-    createAvatarRegistration,
+    getAvatarCompiledStyles,
     getAvatarRecipeCase,
     serializeAvatarSlotStyles
   } from './avatar.recipe.js';
   import type { AvatarShape, AvatarSize } from './avatar.spec.js';
 
-  export let name: string;
-  export let src: string | undefined = undefined;
-  export let alt: string | undefined = undefined;
-  export let size: AvatarSize = 'md';
-  export let shape: AvatarShape = 'circle';
-  export let theme: ThemeContract = DEFAULT_AVATAR_THEME;
+  interface Props extends HTMLAttributes<HTMLSpanElement> {
+    name: string;
+    src?: string | undefined;
+    alt?: string | undefined;
+    size?: AvatarSize;
+    shape?: AvatarShape;
+    theme?: ThemeContract;
+  }
 
-  const defaultRegistration = createAvatarRegistration(DEFAULT_AVATAR_THEME);
+  let {
+    name,
+    src = undefined,
+    alt = undefined,
+    size = 'md',
+    shape = 'circle',
+    theme = undefined,
+    class: className = '',
+    style = '',
+    ...restProps
+  }: Props = $props();
 
-  let registration = defaultRegistration;
-  let compiledCase = getAvatarRecipeCase(defaultRegistration.recipe, { size, shape });
-  let slotStyles = serializeAvatarSlotStyles(compiledCase);
-
-  $: registration = theme.name === DEFAULT_AVATAR_THEME.name ? defaultRegistration : createAvatarRegistration(theme);
-  $: compiledCase = getAvatarRecipeCase(registration.recipe, { size, shape });
-  $: slotStyles = serializeAvatarSlotStyles(compiledCase);
-  $: initials = name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((segment) => segment[0]?.toUpperCase() ?? '')
-    .join('');
+  const inheritedTheme = getThemeContext();
+  const activeTheme = $derived(resolveComponentTheme(theme, inheritedTheme, DEFAULT_AVATAR_THEME));
+  const styles = $derived(getAvatarCompiledStyles(activeTheme));
+  const compiledCase = $derived(getAvatarRecipeCase(styles, { size, shape }));
+  const slotStyles = $derived(serializeAvatarSlotStyles(compiledCase));
+  const initials = $derived(
+    name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((segment) => segment[0]?.toUpperCase() ?? '')
+      .join('')
+  );
 </script>
 
 <span
-  class="dk-avatar"
-  style={slotStyles.root}
+  class={['dk-avatar', className].filter(Boolean).join(' ')}
+  style={[slotStyles.root, style].filter(Boolean).join(' ')}
   aria-label={src ? undefined : alt ?? name}
   data-size={size}
   data-shape={shape}
+  {...restProps}
 >
   {#if src}
-    <img class="avatar-image" style={slotStyles.image} src={src} alt={alt ?? name} />
+    <img class="avatar-image" style={slotStyles.image} {src} alt={alt ?? name} />
   {:else}
     <span class="avatar-fallback" style={slotStyles.fallback}>{initials}</span>
   {/if}

@@ -10,9 +10,9 @@
 </script>
 
 <script lang="ts">
-  import { run } from 'svelte/legacy';
   import { createEventDispatcher, onMount, tick, untrack } from 'svelte';
   import type { ThemeContract } from '@dkcli/core';
+  import { getThemeContext, resolveComponentTheme } from '../shared/theme-context.js';
 
   import {
     filterCommandItems,
@@ -26,7 +26,7 @@
   import {
     COMMAND_PALETTE_CASE_KEYS,
     DEFAULT_COMMAND_PALETTE_THEME,
-    createCommandPaletteRegistration,
+    getCommandPaletteCompiledStyles,
     getCommandPaletteRecipeCase,
     serializeCommandPaletteSlotStyles
   } from './command-palette.recipe.js';
@@ -61,13 +61,12 @@
     emptyTitle = $bindable('No commands found'),
     emptyDescription = $bindable('Change or clear the search.'),
     hotkey = $bindable(false),
-    theme = $bindable(DEFAULT_COMMAND_PALETTE_THEME),
+    theme = $bindable(undefined),
     onOpenChange = $bindable(undefined),
     onQueryChange = $bindable(undefined),
     onAction = $bindable(undefined)
   }: Props = $props();
-
-  const defaultRegistration = createCommandPaletteRegistration(DEFAULT_COMMAND_PALETTE_THEME);
+  const inheritedTheme = getThemeContext();
 
   let internalOpen = $state(untrack(() => open));
   let internalQuery = $state(untrack(() => query));
@@ -232,12 +231,11 @@
       closePalette(Boolean(surfaceEl?.contains(document.activeElement)));
     }
   }
-  let registration = $derived(theme.name === DEFAULT_COMMAND_PALETTE_THEME.name
-        ? defaultRegistration
-        : createCommandPaletteRegistration(theme));
-  let compiledCase = $derived(getCommandPaletteRecipeCase(registration.recipe));
+  const activeTheme = $derived(resolveComponentTheme(theme, inheritedTheme, DEFAULT_COMMAND_PALETTE_THEME));
+  const styles = $derived(getCommandPaletteCompiledStyles(activeTheme));
+  let compiledCase = $derived(getCommandPaletteRecipeCase(styles));
   let slotStyles = $derived(serializeCommandPaletteSlotStyles(compiledCase));
-  run(() => {
+  $effect.pre(() => {
     if (open !== previousOpen) {
       internalOpen = open;
       previousOpen = open;
@@ -248,7 +246,7 @@
       }
     }
   });
-  run(() => {
+  $effect.pre(() => {
     if (query !== previousQuery) {
       internalQuery = query;
       previousQuery = query;
@@ -256,7 +254,7 @@
   });
   let filteredItems = $derived(filterCommandItems(items as CommandItem[], internalQuery));
   let groupedItems = $derived(groupCommandItems(filteredItems));
-  run(() => {
+  $effect.pre(() => {
     if (internalOpen && filteredItems.length > 0 && (!filteredItems[highlightIndex] || filteredItems[highlightIndex].disabled)) {
       highlightIndex = firstEnabledCommandIndex(filteredItems);
     }

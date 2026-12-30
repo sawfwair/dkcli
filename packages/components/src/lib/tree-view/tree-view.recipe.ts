@@ -1,7 +1,7 @@
-import type { CompiledComponentCase, CompiledComponentRecipe, ThemeContract } from '@dkcli/core';
+import type { CompiledComponentCase, CompiledComponentStyles, ThemeContract } from '@dkcli/core';
 
 import { createComponentRegistration, type ComponentRegistration } from '../contracts.js';
-import { getCompiledCase, serializeCompiledSlotStyles } from '../shared/recipe.js';
+import { getCompiledCase, getCompiledComponentStyles, getComponentCaseKeys, serializeCompiledSlotStyles } from '../shared/recipe.js';
 import { DEFAULT_COMPONENT_THEME } from '../shared/theme.js';
 import { treeViewSpec } from './tree-view.spec.js';
 
@@ -18,8 +18,15 @@ export function createTreeViewRegistration(
   });
 }
 
+
+export function getTreeViewCompiledStyles(
+  theme: ThemeContract = DEFAULT_TREE_VIEW_THEME
+): CompiledComponentStyles {
+  return getCompiledComponentStyles(treeViewSpec, theme);
+}
+
 export function getTreeViewRecipeCase(
-  recipe: CompiledComponentRecipe,
+  recipe: Pick<CompiledComponentStyles, 'cases'>,
   axes: TreeViewCaseAxes = {}
 ): CompiledComponentCase {
   return getCompiledCase(recipe, axes, 'TreeView');
@@ -29,4 +36,4 @@ export function serializeTreeViewSlotStyles(compiledCase: CompiledComponentCase)
   return serializeCompiledSlotStyles(compiledCase);
 }
 
-export const TREE_VIEW_CASE_KEYS = Object.keys(createTreeViewRegistration(DEFAULT_TREE_VIEW_THEME).recipe.cases);
+export const TREE_VIEW_CASE_KEYS = getComponentCaseKeys(treeViewSpec);

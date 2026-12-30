@@ -1,7 +1,7 @@
-import type { CompiledComponentCase, CompiledComponentRecipe, ThemeContract } from '@dkcli/core';
+import type { CompiledComponentCase, CompiledComponentStyles, ThemeContract } from '@dkcli/core';
 
 import { createComponentRegistration, type ComponentRegistration } from '../contracts.js';
-import { getCompiledCase, serializeCompiledSlotStyles } from '../shared/recipe.js';
+import { getCompiledCase, getCompiledComponentStyles, getComponentCaseKeys, serializeCompiledSlotStyles } from '../shared/recipe.js';
 import { DEFAULT_COMPONENT_THEME } from '../shared/theme.js';
 import { skeletonSpec, type SkeletonSize, type SkeletonVariant } from './skeleton.spec.js';
 
@@ -21,8 +21,15 @@ export function createSkeletonRegistration(
   });
 }
 
+
+export function getSkeletonCompiledStyles(
+  theme: ThemeContract = DEFAULT_SKELETON_THEME
+): CompiledComponentStyles {
+  return getCompiledComponentStyles(skeletonSpec, theme);
+}
+
 export function getSkeletonRecipeCase(
-  recipe: CompiledComponentRecipe,
+  recipe: Pick<CompiledComponentStyles, 'cases'>,
   axes: SkeletonCaseAxes
 ): CompiledComponentCase {
   return getCompiledCase(recipe, axes, 'Skeleton');
@@ -32,4 +39,4 @@ export function serializeSkeletonSlotStyles(compiledCase: CompiledComponentCase)
   return serializeCompiledSlotStyles(compiledCase);
 }
 
-export const SKELETON_CASE_KEYS = Object.keys(createSkeletonRegistration(DEFAULT_SKELETON_THEME).recipe.cases);
+export const SKELETON_CASE_KEYS = getComponentCaseKeys(skeletonSpec);

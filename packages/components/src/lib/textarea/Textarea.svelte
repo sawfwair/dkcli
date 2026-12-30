@@ -1,9 +1,10 @@
 <script lang="ts">
   import { createEventDispatcher } from 'svelte';
   import type { ThemeContract } from '@dkcli/core';
+  import { getThemeContext, resolveComponentTheme } from '../shared/theme-context.js';
 
   import { FieldFrame } from '../primitives/index.js';
-  import { DEFAULT_TEXTAREA_THEME, createTextareaRegistration, getTextareaRecipeCase, serializeTextareaSlotStyles } from './textarea.recipe.js';
+  import { DEFAULT_TEXTAREA_THEME, getTextareaCompiledStyles, getTextareaRecipeCase, serializeTextareaSlotStyles } from './textarea.recipe.js';
   import type { TextareaSize } from './textarea.spec.js';
 
   const uid = $props.id();
@@ -40,17 +41,17 @@
     rows = $bindable(4),
     resize = $bindable('vertical'),
     size = $bindable('md'),
-    theme = $bindable(DEFAULT_TEXTAREA_THEME),
+    theme = $bindable(undefined),
     onChange = $bindable(undefined)
   }: Props = $props();
-
-  const defaultRegistration = createTextareaRegistration(DEFAULT_TEXTAREA_THEME);
+  const inheritedTheme = getThemeContext();
   const localId = `dk-textarea-${uid}`;
 
-  let registration = $derived(theme.name === DEFAULT_TEXTAREA_THEME.name ? defaultRegistration : createTextareaRegistration(theme));
+  const activeTheme = $derived(resolveComponentTheme(theme, inheritedTheme, DEFAULT_TEXTAREA_THEME));
+  const styles = $derived(getTextareaCompiledStyles(activeTheme));
   let fieldId = $derived(id ?? localId);
   let invalid = $derived(Boolean(error));
-  let compiledCase = $derived(getTextareaRecipeCase(registration.recipe, { size }));
+  let compiledCase = $derived(getTextareaRecipeCase(styles, { size }));
   let slotStyles = $derived(serializeTextareaSlotStyles(compiledCase));
   let describedBy = $derived(error ? `${fieldId}-error` : description ? `${fieldId}-description` : undefined);
 

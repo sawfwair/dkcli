@@ -10,13 +10,14 @@
 <script lang="ts">
   import { createEventDispatcher, tick } from 'svelte';
   import type { ThemeContract } from '@dkcli/core';
+  import { getThemeContext, resolveComponentTheme } from '../shared/theme-context.js';
 
   import { computeAnchoredPosition, findSelectedItem, firstEnabledIndex, isEventOutside, nextListIndex, type Placement } from '../internal/behavior/index.js';
   import { FieldFrame } from '../primitives/index.js';
   import RequiredSelection from '../primitives/RequiredSelection.svelte';
   import {
     DEFAULT_SELECT_THEME,
-    createSelectRegistration,
+    getSelectCompiledStyles,
     getSelectRecipeCase,
     serializeSelectSlotStyles
   } from './select.recipe.js';
@@ -50,17 +51,18 @@
     name = $bindable(),
     id = $bindable(),
     size = $bindable('md'),
-    theme = $bindable(DEFAULT_SELECT_THEME),
+    theme = $bindable(undefined),
     onChange = $bindable()
   }: Props = $props();
 
   const uid = $props.id();
-  const defaultRegistration = createSelectRegistration(DEFAULT_SELECT_THEME);
+  const inheritedTheme = getThemeContext();
   const dispatch = createEventDispatcher<{ change: { value: string | undefined } }>();
   const fieldId = $derived(id ?? `dk-select-${uid}`);
-  const registration = $derived(theme.name === DEFAULT_SELECT_THEME.name ? defaultRegistration : createSelectRegistration(theme));
+  const activeTheme = $derived(resolveComponentTheme(theme, inheritedTheme, DEFAULT_SELECT_THEME));
+  const styles = $derived(getSelectCompiledStyles(activeTheme));
   const invalid = $derived(Boolean(error));
-  const compiledCase = $derived(getSelectRecipeCase(registration.recipe, { size }));
+  const compiledCase = $derived(getSelectRecipeCase(styles, { size }));
   const slotStyles = $derived(serializeSelectSlotStyles(compiledCase));
   const selectedItem = $derived(findSelectedItem(items, value));
   const describedBy = $derived(error ? `${fieldId}-error` : description ? `${fieldId}-description` : undefined);

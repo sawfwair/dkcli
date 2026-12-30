@@ -1,4 +1,4 @@
-<script context="module" lang="ts">
+<script module lang="ts">
   export type SegmentedControlItem = {
     value: string;
     label: string;
@@ -7,13 +7,15 @@
 </script>
 
 <script lang="ts">
-  import { createEventDispatcher, tick } from 'svelte';
+  import { createEventDispatcher, tick, untrack } from 'svelte';
+  import type { HTMLAttributes } from 'svelte/elements';
   import type { ThemeContract } from '@dkcli/core';
 
   import { firstEnabledIndex, moveRovingIndex } from '../internal/behavior/index.js';
+  import { getThemeContext, resolveComponentTheme } from '../shared/theme-context.js';
   import {
     DEFAULT_SEGMENTED_CONTROL_THEME,
-    createSegmentedControlRegistration,
+    getSegmentedControlCompiledStyles,
     getSegmentedControlRecipeCase,
     serializeSegmentedControlSlotStyles
   } from './segmented-control.recipe.js';
@@ -21,36 +23,58 @@
 
   const dispatch = createEventDispatcher<{ change: { value: string } }>();
 
-  export let items: SegmentedControlItem[] = [];
-  export let value: string | undefined = undefined;
-  export let size: SegmentedControlSize = 'md';
-  export let theme: ThemeContract = DEFAULT_SEGMENTED_CONTROL_THEME;
-  export let onChange: ((detail: { value: string }) => void) | undefined = undefined;
-
-  const defaultRegistration = createSegmentedControlRegistration(DEFAULT_SEGMENTED_CONTROL_THEME);
-
-  let registration = defaultRegistration;
-  let currentValue = value;
-  let previousValue = value;
-  let focusedIndex = 0;
-  let itemRefs: HTMLButtonElement[] = [];
-  let compiledCase = getSegmentedControlRecipeCase(defaultRegistration.recipe, { size });
-  let slotStyles = serializeSegmentedControlSlotStyles(compiledCase);
-
-  $: registration =
-    theme.name === DEFAULT_SEGMENTED_CONTROL_THEME.name
-      ? defaultRegistration
-      : createSegmentedControlRegistration(theme);
-  $: if (value !== previousValue) {
-    currentValue = value;
-    previousValue = value;
+  interface Props extends Omit<HTMLAttributes<HTMLDivElement>, 'onchange'> {
+    items?: SegmentedControlItem[];
+    value?: string | undefined;
+    size?: SegmentedControlSize;
+    theme?: ThemeContract;
+    onChange?: ((detail: { value: string }) => void) | undefined;
   }
-  $: currentValue = currentValue ?? items.find((item) => !item.disabled)?.value;
-  $: focusedIndex = items.some((item) => item.value === currentValue && !item.disabled)
-    ? items.findIndex((item) => item.value === currentValue && !item.disabled)
-    : firstEnabledIndex(items);
-  $: compiledCase = getSegmentedControlRecipeCase(registration.recipe, { size });
-  $: slotStyles = serializeSegmentedControlSlotStyles(compiledCase);
+
+  let {
+    items = [],
+    value = $bindable(undefined),
+    size = 'md',
+    theme = undefined,
+    onChange = undefined,
+    class: className = '',
+    style = '',
+    ...restProps
+  }: Props = $props();
+
+  const inheritedTheme = getThemeContext();
+
+  let currentValue = $state<string | undefined>(
+    untrack(() => value ?? items.find((item) => !item.disabled)?.value)
+  );
+  let previousValue = $state<string | undefined>(untrack(() => value));
+  let focusedIndex = $state(
+    untrack(() => {
+      const initial = value ?? items.find((item) => !item.disabled)?.value;
+      return items.some((item) => item.value === initial && !item.disabled)
+        ? items.findIndex((item) => item.value === initial && !item.disabled)
+        : firstEnabledIndex(items);
+    })
+  );
+  let itemRefs = $state<HTMLButtonElement[]>([]);
+
+  const activeTheme = $derived(resolveComponentTheme(theme, inheritedTheme, DEFAULT_SEGMENTED_CONTROL_THEME));
+  const styles = $derived(getSegmentedControlCompiledStyles(activeTheme));
+  const compiledCase = $derived(getSegmentedControlRecipeCase(styles, { size }));
+  const slotStyles = $derived(serializeSegmentedControlSlotStyles(compiledCase));
+
+  $effect.pre(() => {
+    if (value !== previousValue) {
+      currentValue = value;
+      previousValue = value;
+    }
+    if (currentValue === undefined) {
+      currentValue = items.find((item) => !item.disabled)?.value;
+    }
+    focusedIndex = items.some((item) => item.value === currentValue && !item.disabled)
+      ? items.findIndex((item) => item.value === currentValue && !item.disabled)
+      : firstEnabledIndex(items);
+  });
 
   async function focusItem(index: number): Promise<void> {
     await tick();
@@ -63,6 +87,7 @@
     }
     currentValue = nextValue;
     value = nextValue;
+    previousValue = nextValue;
     onChange?.({ value: nextValue });
     dispatch('change', { value: nextValue });
   }
@@ -90,7 +115,11 @@
   }
 </script>
 
-<div class="dk-segmented" style={slotStyles.root}>
+<div
+  class={['dk-segmented', className].filter(Boolean).join(' ')}
+  style={[slotStyles.root, style].filter(Boolean).join(' ')}
+  {...restProps}
+>
   <div
     class="segmented-group"
     style={slotStyles.group}

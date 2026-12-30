@@ -1,5 +1,12 @@
 export type { ComponentRecipeArtifact, ComponentRegistration } from './contracts.js';
 export { createComponentRegistration } from './contracts.js';
+export {
+  ThemeProvider,
+  getThemeContext,
+  resolveComponentTheme,
+  setThemeContext,
+  type ThemeContextGetter
+} from './theme-provider/index.js';
 export { BEHAVIOR_PRIMITIVES } from './internal/behavior/index.js';
 export { RECIPE_FAMILIES } from './internal/recipes/index.js';
 export { FieldFrame, Icon, Stack, Surface, Text } from './primitives/index.js';

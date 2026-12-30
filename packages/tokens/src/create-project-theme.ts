@@ -29,6 +29,12 @@ function validateToken(family: ProjectTokenFamily, token: string, value: string 
   if (family === 'type' && token.startsWith('font-')) throw new Error('Edit font stacks through the fonts configuration.');
   if (family === 'motion') {
     if (token === 'preset') throw new Error('Edit the motion preset through the theme seed.');
+    if (token === 'easing') {
+      if (!/^(?:linear|ease|ease-in|ease-out|ease-in-out|cubic-bezier\([^;{}]+\)|linear\([^;{}]+\))$/i.test(text)) {
+        throw new Error(`Use a valid CSS easing function for ${family}.${token}.`);
+      }
+      return;
+    }
     const milliseconds = Number.parseFloat(text) * (text.endsWith('ms') ? 1 : 1000);
     if (!DURATION.test(text) || !Number.isFinite(milliseconds)) throw new Error(`Use a finite nonnegative CSS duration for ${family}.${token}.`);
   }

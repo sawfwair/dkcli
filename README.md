@@ -53,12 +53,12 @@ The following table groups the commands by purpose:
 
 | Family | Commands | Purpose |
 | --- | --- | --- |
-| Proof | `perfect`, `contrast`, `target`, `audit` | Evaluate design constraints and source CSS |
+| Project workflow | `init`, `build`, `watch`, `check`, `diff`, `preview`, `project` | Scaffold, watch, emit CSS/Tailwind v4/DTCG/TS/Figma/HTML/component CSS, GitHub CI checks, diff themes, and qualify projects |
+| Proof | `perfect`, `contrast`, `target`, `audit` | Evaluate design constraints, audit source CSS (with nesting/`var()` resolution), and auto-fix contrast (`--fix`) |
 | Foundations | `palette`, `distinct`, `scale`, `text`, `typeset`, `linebreak` | Generate color and type systems |
-| Motion | `ease`, `jerk` | Generate motion curves |
+| Motion | `ease`, `jerk` | Generate spring `linear()` and minimum-jerk motion curves |
 | Layout | `layout`, `compose`, `saliency`, `future` | Solve layout constraints and estimate composition metrics |
-| Projects | `project verify`, `project qualify`, `project patch` | Verify, measure, and revise portable theme projects |
-| Components and content | `components`, `cms` | Verify recipes and manage DKCMS content |
+| Components and integrations | `components`, `mcp`, `cms` | Verify recipes, run the Model Context Protocol (`dk mcp`) server, and manage DKCMS content |
 
 ## Author and qualify a theme
 

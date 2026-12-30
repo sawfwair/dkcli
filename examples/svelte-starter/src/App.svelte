@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { Button, Card, Combobox, Menu, Select, TextField } from '@dkcli/components';
+  import { Button, Card, Combobox, Menu, Select, TextField, ThemeProvider } from '@dkcli/components';
   import { createTheme, emitThemeCss } from '@dkcli/tokens';
 
   const theme = createTheme({
@@ -71,42 +71,42 @@
   <header class="intro">
     <h1>Plan a release</h1>
   </header>
-  <section class="grid" aria-label="Release planner">
-    <Card {theme} surface="raised">
-      <div class="form-stack">
-        <h2>Release details</h2>
-        <TextField {theme} label="Project name" bind:value={project} />
-        <TextField {theme} label="Release owner" bind:value={owner} />
-        <Select {theme} label="Environment" items={environments} value={environment} onChange={({ value }) => environment = value} />
-        <Combobox {theme} label="Reviewer" items={reviewers} value={reviewer} onChange={({ value }) => reviewer = value} />
-        <div class="actions">
-          <Button {theme} disabled={!canSave} onClick={saveRelease}>Save release</Button>
-          <Menu {theme} items={actions} onAction={handleAction}>
-            <span slot="trigger">More actions</span>
-          </Menu>
+  <ThemeProvider {theme}>
+    <section class="grid" aria-label="Release planner">
+      <Card surface="raised">
+        <div class="form-stack">
+          <h2>Release details</h2>
+          <TextField label="Project name" bind:value={project} />
+          <TextField label="Release owner" bind:value={owner} />
+          <Select label="Environment" items={environments} value={environment} onChange={({ value }) => environment = value} />
+          <Combobox label="Reviewer" items={reviewers} value={reviewer} onChange={({ value }) => reviewer = value} />
+          <div class="actions">
+            <Button disabled={!canSave} onClick={saveRelease}>Save release</Button>
+            <Menu items={actions} triggerLabel="More actions" onAction={handleAction} />
+          </div>
+          {#if !canSave}
+            <p class="hint">To save, enter a project name and owner, and select a reviewer.</p>
+          {/if}
         </div>
-        {#if !canSave}
-          <p class="hint">To save, enter a project name and owner, and select a reviewer.</p>
-        {/if}
-      </div>
-    </Card>
-    <Card {theme} surface="outlined">
-      <div class="form-stack">
-        <h2>Release summary</h2>
-        {#if message}<p role="status">{message}</p>{/if}
-        {#if preview}
-          <dl>
-            <div><dt>Project</dt><dd>{preview.project}</dd></div>
-            <div><dt>Owner</dt><dd>{preview.owner}</dd></div>
-            <div><dt>Environment</dt><dd>{preview.environment}</dd></div>
-            <div><dt>Reviewer</dt><dd>{preview.reviewer}</dd></div>
-          </dl>
-        {:else}
-          <p class="hint">No saved release</p>
-        {/if}
-      </div>
-    </Card>
-  </section>
+      </Card>
+      <Card surface="outlined">
+        <div class="form-stack">
+          <h2>Release summary</h2>
+          {#if message}<p role="status">{message}</p>{/if}
+          {#if preview}
+            <dl>
+              <div><dt>Project</dt><dd>{preview.project}</dd></div>
+              <div><dt>Owner</dt><dd>{preview.owner}</dd></div>
+              <div><dt>Environment</dt><dd>{preview.environment}</dd></div>
+              <div><dt>Reviewer</dt><dd>{preview.reviewer}</dd></div>
+            </dl>
+          {:else}
+            <p class="hint">No saved release</p>
+          {/if}
+        </div>
+      </Card>
+    </section>
+  </ThemeProvider>
 </main>
 
 <style>

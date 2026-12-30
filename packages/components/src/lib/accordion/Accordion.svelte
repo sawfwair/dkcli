@@ -10,13 +10,13 @@
 
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { run } from 'svelte/legacy';
   import { writable } from 'svelte/store';
   import type { ThemeContract } from '@dkcli/core';
+  import { getThemeContext, resolveComponentTheme } from '../shared/theme-context.js';
 
   import {
     DEFAULT_ACCORDION_THEME,
-    createAccordionRegistration,
+    getAccordionCompiledStyles,
     getAccordionRecipeCase,
     serializeAccordionSlotStyles
   } from './accordion.recipe.js';
@@ -37,10 +37,9 @@
     value = $bindable(undefined),
     size = $bindable('md'),
     allowMultiple = $bindable(false),
-    theme = $bindable(DEFAULT_ACCORDION_THEME)
+    theme = $bindable(undefined)
   }: Props = $props();
-
-  const defaultRegistration = createAccordionRegistration(DEFAULT_ACCORDION_THEME);
+  const inheritedTheme = getThemeContext();
 
   const openValues = untrack(() => writable<string[]>(normalizeValue(value, allowMultiple)));
 
@@ -84,13 +83,14 @@
     event.preventDefault();
     toggleItem(itemValue, disabled);
   }
-  let registration = $derived(theme.name === DEFAULT_ACCORDION_THEME.name ? defaultRegistration : createAccordionRegistration(theme));
-  run(() => {
+  const activeTheme = $derived(resolveComponentTheme(theme, inheritedTheme, DEFAULT_ACCORDION_THEME));
+  const styles = $derived(getAccordionCompiledStyles(activeTheme));
+  $effect.pre(() => {
     if (value !== undefined) {
       openValues.set(normalizeValue(value, allowMultiple));
     }
   });
-  let compiledCase = $derived(getAccordionRecipeCase(registration.recipe, { size }));
+  let compiledCase = $derived(getAccordionRecipeCase(styles, { size }));
   let slotStyles = $derived(serializeAccordionSlotStyles(compiledCase));
 </script>
 

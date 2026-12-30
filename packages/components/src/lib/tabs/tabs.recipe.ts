@@ -1,7 +1,7 @@
-import type { CompiledComponentCase, CompiledComponentRecipe, ThemeContract } from '@dkcli/core';
+import type { CompiledComponentCase, CompiledComponentStyles, ThemeContract } from '@dkcli/core';
 
 import { createComponentRegistration, type ComponentRegistration } from '../contracts.js';
-import { getCompiledCase, serializeCompiledSlotStyles } from '../shared/recipe.js';
+import { getCompiledCase, getCompiledComponentStyles, getComponentCaseKeys, serializeCompiledSlotStyles } from '../shared/recipe.js';
 import { DEFAULT_COMPONENT_THEME } from '../shared/theme.js';
 import { tabsSpec, type TabsOrientation, type TabsSize } from './tabs.spec.js';
 
@@ -19,8 +19,15 @@ export function createTabsRegistration(theme: ThemeContract = DEFAULT_TABS_THEME
   });
 }
 
+
+export function getTabsCompiledStyles(
+  theme: ThemeContract = DEFAULT_TABS_THEME
+): CompiledComponentStyles {
+  return getCompiledComponentStyles(tabsSpec, theme);
+}
+
 export function getTabsRecipeCase(
-  recipe: CompiledComponentRecipe,
+  recipe: Pick<CompiledComponentStyles, 'cases'>,
   axes: TabsCaseAxes
 ): CompiledComponentCase {
   return getCompiledCase(recipe, axes, 'Tabs');
@@ -30,4 +37,4 @@ export function serializeTabsSlotStyles(compiledCase: CompiledComponentCase): Re
   return serializeCompiledSlotStyles(compiledCase);
 }
 
-export const TABS_CASE_KEYS = Object.keys(createTabsRegistration(DEFAULT_TABS_THEME).recipe.cases);
+export const TABS_CASE_KEYS = getComponentCaseKeys(tabsSpec);

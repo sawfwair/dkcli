@@ -1,10 +1,13 @@
+/** Supported first-class motion presets for DesignKit themes. */
+export type ThemeMotionPreset = 'snappy' | 'calm' | 'expressive' | 'reduced';
+
 /** Defines the inputs used to compile a DesignKit theme. */
 export type ThemeSeed = {
   color: `#${string}`;
   ratio: string | number;
   mode: 'light' | 'dark';
   density: 'comfortable' | 'compact';
-  motion: string;
+  motion: ThemeMotionPreset | (string & {});
   contrastProfile?: 'default' | 'low-vision';
 };
 

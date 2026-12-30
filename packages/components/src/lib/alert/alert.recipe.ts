@@ -1,7 +1,7 @@
-import type { CompiledComponentCase, CompiledComponentRecipe, ThemeContract } from '@dkcli/core';
+import type { CompiledComponentCase, CompiledComponentStyles, ThemeContract } from '@dkcli/core';
 
 import { createComponentRegistration, type ComponentRegistration } from '../contracts.js';
-import { getCompiledCase, serializeCompiledSlotStyles } from '../shared/recipe.js';
+import { getCompiledCase, getCompiledComponentStyles, getComponentCaseKeys, serializeCompiledSlotStyles } from '../shared/recipe.js';
 import { DEFAULT_COMPONENT_THEME } from '../shared/theme.js';
 import { alertSpec, type AlertTone } from './alert.spec.js';
 
@@ -18,8 +18,15 @@ export function createAlertRegistration(theme: ThemeContract = DEFAULT_ALERT_THE
   });
 }
 
+
+export function getAlertCompiledStyles(
+  theme: ThemeContract = DEFAULT_ALERT_THEME
+): CompiledComponentStyles {
+  return getCompiledComponentStyles(alertSpec, theme);
+}
+
 export function getAlertRecipeCase(
-  recipe: CompiledComponentRecipe,
+  recipe: Pick<CompiledComponentStyles, 'cases'>,
   axes: AlertCaseAxes
 ): CompiledComponentCase {
   return getCompiledCase(recipe, axes, 'Alert');
@@ -29,4 +36,4 @@ export function serializeAlertSlotStyles(compiledCase: CompiledComponentCase): R
   return serializeCompiledSlotStyles(compiledCase);
 }
 
-export const ALERT_CASE_KEYS = Object.keys(createAlertRegistration(DEFAULT_ALERT_THEME).recipe.cases);
+export const ALERT_CASE_KEYS = getComponentCaseKeys(alertSpec);

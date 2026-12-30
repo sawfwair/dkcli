@@ -6,9 +6,9 @@
 </script>
 
 <script lang="ts">
-  import { run } from 'svelte/legacy';
   import { createEventDispatcher, tick, untrack } from 'svelte';
   import type { ThemeContract } from '@dkcli/core';
+  import { getThemeContext, resolveComponentTheme } from '../shared/theme-context.js';
 
   import {
     addMonths,
@@ -28,7 +28,7 @@
   import RequiredSelection from '../primitives/RequiredSelection.svelte';
   import {
     DEFAULT_RANGE_DATE_PICKER_THEME,
-    createRangeDatePickerRegistration,
+    getRangeDatePickerCompiledStyles,
     getRangeDatePickerRecipeCase,
     serializeRangeDatePickerSlotStyles
   } from './range-date-picker.recipe.js';
@@ -78,12 +78,11 @@
     disabledDates = $bindable([]),
     weekStartsOn = $bindable(0),
     open = $bindable(false),
-    theme = $bindable(DEFAULT_RANGE_DATE_PICKER_THEME),
+    theme = $bindable(undefined),
     onOpenChange = $bindable(undefined),
     onChange = $bindable(undefined)
   }: Props = $props();
-
-  const defaultRegistration = createRangeDatePickerRegistration(DEFAULT_RANGE_DATE_PICKER_THEME);
+  const inheritedTheme = getThemeContext();
   const localId = `dk-range-date-picker-${uid}`;
   const dateFormatter = new Intl.DateTimeFormat('en-US', {
     month: 'short',
@@ -262,15 +261,14 @@
     }
     return `${formatLabel(normalized.start)} – ${formatLabel(normalized.end)}`;
   }
-  let registration = $derived(theme.name === DEFAULT_RANGE_DATE_PICKER_THEME.name
-        ? defaultRegistration
-        : createRangeDatePickerRegistration(theme));
+  const activeTheme = $derived(resolveComponentTheme(theme, inheritedTheme, DEFAULT_RANGE_DATE_PICKER_THEME));
+  const styles = $derived(getRangeDatePickerCompiledStyles(activeTheme));
   let fieldId = $derived(id ?? localId);
-  let compiledCase = $derived(getRangeDatePickerRecipeCase(registration.recipe, { size }));
+  let compiledCase = $derived(getRangeDatePickerRecipeCase(styles, { size }));
   let slotStyles = $derived(serializeRangeDatePickerSlotStyles(compiledCase));
   let invalid = $derived(Boolean(error));
   let nextValueKey = $derived(JSON.stringify(value ?? {}));
-  run(() => {
+  $effect.pre(() => {
     if (nextValueKey !== previousValue) {
       internalValue = normalizeRange(value);
       previousValue = nextValueKey;
@@ -278,7 +276,7 @@
       visibleMonth = monthStartIso(value?.start ?? visibleMonth);
     }
   });
-  run(() => {
+  $effect.pre(() => {
     if (open !== previousOpen) {
       internalOpen = open && !disabled;
       previousOpen = open;
@@ -287,7 +285,7 @@
       }
     }
   });
-  run(() => {
+  $effect.pre(() => {
     if (disabled && internalOpen) emitOpen(false);
   });
   let describedBy = $derived(error ? `${fieldId}-error` : description ? `${fieldId}-description` : undefined);

@@ -7,13 +7,14 @@ This reference maps the public CLI source for DesignKit contributors.
 The repository contains these entry points and modules:
 
 - `src/bin/dk.ts`: package entry point compiled to `dist/bin/dk.js`
-- `src/lib/dk/cli.ts`: command parsing and dispatch
+- `src/lib/dk/cli.ts`: CLI command router and public exports
+- `src/lib/dk/commands`: modular command handlers (`shared`, `help`, `foundations`, `layout-audit`, `components-project`, `mcp`)
 - `src/lib/dk/cms-cli.ts`: DKCMS command client
 - `src/lib/dk`: CLI adapters and compatibility exports of public core algorithms
 - `src/lib/dkcms`: typed DKCMS payload and token helpers
-- `packages/core`: design math, project and qualification contracts, and recipe compilation
-- `packages/tokens`: preset and authored theme generation and CSS and JSON emitters
-- `packages/components`: Svelte 5 components
+- `packages/core`: design math, CSS audit parser, project and qualification contracts, and recipe/style compilation
+- `packages/tokens`: preset and authored theme generation and CSS (`light-dark()`/OKLCH), Tailwind v4 `@theme`, W3C DTCG, and JSON emitters
+- `packages/components`: Svelte 5 runes components with cached runtime styles and `ThemeProvider` context
 - `examples/svelte-starter`: an interactive package consumer
 - `examples/sveltekit-starter`: a server-rendered package consumer
 

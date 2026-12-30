@@ -1,48 +1,67 @@
 <script lang="ts">
+  import type { HTMLAttributes } from 'svelte/elements';
   import type { ThemeContract } from '@dkcli/core';
 
+  import { getThemeContext, resolveComponentTheme } from '../shared/theme-context.js';
   import {
     DEFAULT_CARD_THEME,
-    createCardRegistration,
+    getCardCompiledStyles,
     getCardRecipeCase,
     serializeCardSlotStyles
   } from './card.recipe.js';
   import type { CardPadding, CardSurface } from './card.spec.js';
 
-  export let padding: CardPadding = 'md';
-  export let surface: CardSurface = 'default';
-  export let theme: ThemeContract = DEFAULT_CARD_THEME;
+  interface Props extends HTMLAttributes<HTMLElement> {
+    padding?: CardPadding;
+    surface?: CardSurface;
+    theme?: ThemeContract;
+  }
 
-  const defaultRegistration = createCardRegistration(DEFAULT_CARD_THEME);
+  let {
+    padding = 'md',
+    surface = 'default',
+    theme = undefined,
+    class: className = '',
+    style = '',
+    ...restProps
+  }: Props = $props();
 
-  let registration = defaultRegistration;
-  let compiledCase = getCardRecipeCase(defaultRegistration.recipe, { padding, surface });
-  let slotStyles = serializeCardSlotStyles(compiledCase);
-
-  $: registration = theme.name === DEFAULT_CARD_THEME.name ? defaultRegistration : createCardRegistration(theme);
-  $: compiledCase = getCardRecipeCase(registration.recipe, { padding, surface });
-  $: slotStyles = serializeCardSlotStyles(compiledCase);
+  const inheritedTheme = getThemeContext();
+  const activeTheme = $derived(resolveComponentTheme(theme, inheritedTheme, DEFAULT_CARD_THEME));
+  const styles = $derived(getCardCompiledStyles(activeTheme));
+  const compiledCase = $derived(getCardRecipeCase(styles, { padding, surface }));
+  const slotStyles = $derived(serializeCardSlotStyles(compiledCase));
 </script>
 
-<article class="dk-card" style={slotStyles.root} data-padding={padding} data-surface={surface}>
+<article
+  class={['dk-card', className].filter(Boolean).join(' ')}
+  style={[slotStyles.root, style].filter(Boolean).join(' ')}
+  data-padding={padding}
+  data-surface={surface}
+  {...restProps}
+>
   {#if $$slots.media}
     <div class="card-media" style={slotStyles.media}>
+      <!-- svelte-ignore slot_element_deprecated (Preserve the legacy named-slot API.) -->
       <slot name="media" />
     </div>
   {/if}
 
   {#if $$slots.header}
     <header class="card-header" style={slotStyles.header}>
+      <!-- svelte-ignore slot_element_deprecated (Preserve the legacy named-slot API.) -->
       <slot name="header" />
     </header>
   {/if}
 
   <div class="card-body" style={slotStyles.body}>
+    <!-- svelte-ignore slot_element_deprecated (Preserve the legacy slot API.) -->
     <slot />
   </div>
 
   {#if $$slots.footer}
     <footer class="card-footer" style={slotStyles.footer}>
+      <!-- svelte-ignore slot_element_deprecated (Preserve the legacy named-slot API.) -->
       <slot name="footer" />
     </footer>
   {/if}

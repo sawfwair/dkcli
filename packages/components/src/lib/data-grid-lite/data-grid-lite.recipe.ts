@@ -1,7 +1,7 @@
-import type { CompiledComponentCase, CompiledComponentRecipe, ThemeContract } from '@dkcli/core';
+import type { CompiledComponentCase, CompiledComponentStyles, ThemeContract } from '@dkcli/core';
 
 import { createComponentRegistration, type ComponentRegistration } from '../contracts.js';
-import { getCompiledCase, serializeCompiledSlotStyles } from '../shared/recipe.js';
+import { getCompiledCase, getCompiledComponentStyles, getComponentCaseKeys, serializeCompiledSlotStyles } from '../shared/recipe.js';
 import { DEFAULT_COMPONENT_THEME } from '../shared/theme.js';
 import { dataGridLiteSpec, type DataGridLiteSize } from './data-grid-lite.spec.js';
 
@@ -20,8 +20,15 @@ export function createDataGridLiteRegistration(
   });
 }
 
+
+export function getDataGridLiteCompiledStyles(
+  theme: ThemeContract = DEFAULT_DATA_GRID_LITE_THEME
+): CompiledComponentStyles {
+  return getCompiledComponentStyles(dataGridLiteSpec, theme);
+}
+
 export function getDataGridLiteRecipeCase(
-  recipe: CompiledComponentRecipe,
+  recipe: Pick<CompiledComponentStyles, 'cases'>,
   axes: DataGridLiteCaseAxes
 ): CompiledComponentCase {
   return getCompiledCase(recipe, axes, 'DataGridLite');
@@ -33,6 +40,4 @@ export function serializeDataGridLiteSlotStyles(
   return serializeCompiledSlotStyles(compiledCase);
 }
 
-export const DATA_GRID_LITE_CASE_KEYS = Object.keys(
-  createDataGridLiteRegistration(DEFAULT_DATA_GRID_LITE_THEME).recipe.cases
-);
+export const DATA_GRID_LITE_CASE_KEYS = getComponentCaseKeys(dataGridLiteSpec);

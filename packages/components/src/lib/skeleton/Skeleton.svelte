@@ -1,29 +1,40 @@
 <script lang="ts">
+  import type { HTMLAttributes } from 'svelte/elements';
   import type { ThemeContract } from '@dkcli/core';
 
+  import { getThemeContext, resolveComponentTheme } from '../shared/theme-context.js';
   import {
     DEFAULT_SKELETON_THEME,
-    createSkeletonRegistration,
+    getSkeletonCompiledStyles,
     getSkeletonRecipeCase,
     serializeSkeletonSlotStyles
   } from './skeleton.recipe.js';
   import type { SkeletonSize, SkeletonVariant } from './skeleton.spec.js';
 
-  export let variant: SkeletonVariant = 'text';
-  export let size: SkeletonSize = 'md';
-  export let lines = 3;
-  export let animated = true;
-  export let theme: ThemeContract = DEFAULT_SKELETON_THEME;
+  interface Props extends HTMLAttributes<HTMLDivElement> {
+    variant?: SkeletonVariant;
+    size?: SkeletonSize;
+    lines?: number;
+    animated?: boolean;
+    theme?: ThemeContract;
+  }
 
-  const defaultRegistration = createSkeletonRegistration(DEFAULT_SKELETON_THEME);
+  let {
+    variant = 'text',
+    size = 'md',
+    lines = 3,
+    animated = true,
+    theme = undefined,
+    class: className = '',
+    style = '',
+    ...restProps
+  }: Props = $props();
 
-  let registration = defaultRegistration;
-  let compiledCase = getSkeletonRecipeCase(defaultRegistration.recipe, { variant, size });
-  let slotStyles = serializeSkeletonSlotStyles(compiledCase);
-
-  $: registration = theme.name === DEFAULT_SKELETON_THEME.name ? defaultRegistration : createSkeletonRegistration(theme);
-  $: compiledCase = getSkeletonRecipeCase(registration.recipe, { variant, size });
-  $: slotStyles = serializeSkeletonSlotStyles(compiledCase);
+  const inheritedTheme = getThemeContext();
+  const activeTheme = $derived(resolveComponentTheme(theme, inheritedTheme, DEFAULT_SKELETON_THEME));
+  const styles = $derived(getSkeletonCompiledStyles(activeTheme));
+  const compiledCase = $derived(getSkeletonRecipeCase(styles, { variant, size }));
+  const slotStyles = $derived(serializeSkeletonSlotStyles(compiledCase));
 
   function lineWidth(index: number): string {
     if (variant !== 'text') {
@@ -40,11 +51,12 @@
 </script>
 
 <div
-  class="dk-skeleton"
+  class={['dk-skeleton', className].filter(Boolean).join(' ')}
   data-variant={variant}
   data-animated={animated}
-  style={slotStyles.root}
+  style={[slotStyles.root, style].filter(Boolean).join(' ')}
   aria-hidden="true"
+  {...restProps}
 >
   {#if variant === 'text'}
     {#each Array.from({ length: lines }) as _, index (`line-${index}`)}

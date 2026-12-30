@@ -1,7 +1,7 @@
-import type { CompiledComponentCase, CompiledComponentRecipe, ThemeContract } from '@dkcli/core';
+import type { CompiledComponentCase, CompiledComponentStyles, ThemeContract } from '@dkcli/core';
 
 import { createComponentRegistration, type ComponentRegistration } from '../contracts.js';
-import { getCompiledCase, serializeCompiledSlotStyles } from '../shared/recipe.js';
+import { getCompiledCase, getCompiledComponentStyles, getComponentCaseKeys, serializeCompiledSlotStyles } from '../shared/recipe.js';
 import { DEFAULT_COMPONENT_THEME } from '../shared/theme.js';
 import {
   stepperSpec,
@@ -25,8 +25,15 @@ export function createStepperRegistration(
   });
 }
 
+
+export function getStepperCompiledStyles(
+  theme: ThemeContract = DEFAULT_STEPPER_THEME
+): CompiledComponentStyles {
+  return getCompiledComponentStyles(stepperSpec, theme);
+}
+
 export function getStepperRecipeCase(
-  recipe: CompiledComponentRecipe,
+  recipe: Pick<CompiledComponentStyles, 'cases'>,
   axes: StepperCaseAxes
 ): CompiledComponentCase {
   return getCompiledCase(recipe, axes, 'Stepper');
@@ -36,4 +43,4 @@ export function serializeStepperSlotStyles(compiledCase: CompiledComponentCase):
   return serializeCompiledSlotStyles(compiledCase);
 }
 
-export const STEPPER_CASE_KEYS = Object.keys(createStepperRegistration(DEFAULT_STEPPER_THEME).recipe.cases);
+export const STEPPER_CASE_KEYS = getComponentCaseKeys(stepperSpec);

@@ -1,7 +1,7 @@
-import type { CompiledComponentCase, CompiledComponentRecipe, ThemeContract } from '@dkcli/core';
+import type { CompiledComponentCase, CompiledComponentStyles, ThemeContract } from '@dkcli/core';
 
 import { createComponentRegistration, type ComponentRegistration } from '../contracts.js';
-import { getCompiledCase, serializeCompiledSlotStyles } from '../shared/recipe.js';
+import { getCompiledCase, getCompiledComponentStyles, getComponentCaseKeys, serializeCompiledSlotStyles } from '../shared/recipe.js';
 import { DEFAULT_COMPONENT_THEME } from '../shared/theme.js';
 import { avatarSpec, type AvatarShape, type AvatarSize } from './avatar.spec.js';
 
@@ -19,8 +19,15 @@ export function createAvatarRegistration(theme: ThemeContract = DEFAULT_AVATAR_T
   });
 }
 
+
+export function getAvatarCompiledStyles(
+  theme: ThemeContract = DEFAULT_AVATAR_THEME
+): CompiledComponentStyles {
+  return getCompiledComponentStyles(avatarSpec, theme);
+}
+
 export function getAvatarRecipeCase(
-  recipe: CompiledComponentRecipe,
+  recipe: Pick<CompiledComponentStyles, 'cases'>,
   axes: AvatarCaseAxes
 ): CompiledComponentCase {
   return getCompiledCase(recipe, axes, 'Avatar');
@@ -30,4 +37,4 @@ export function serializeAvatarSlotStyles(compiledCase: CompiledComponentCase): 
   return serializeCompiledSlotStyles(compiledCase);
 }
 
-export const AVATAR_CASE_KEYS = Object.keys(createAvatarRegistration(DEFAULT_AVATAR_THEME).recipe.cases);
+export const AVATAR_CASE_KEYS = getComponentCaseKeys(avatarSpec);

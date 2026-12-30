@@ -1,8 +1,9 @@
 <script lang="ts">
   import { createEventDispatcher } from 'svelte';
   import type { ThemeContract } from '@dkcli/core';
+  import { getThemeContext, resolveComponentTheme } from '../shared/theme-context.js';
 
-  import { DEFAULT_SWITCH_THEME, createSwitchRegistration, getSwitchRecipeCase, serializeSwitchSlotStyles } from './switch.recipe.js';
+  import { DEFAULT_SWITCH_THEME, getSwitchCompiledStyles, getSwitchRecipeCase, serializeSwitchSlotStyles } from './switch.recipe.js';
   import type { SwitchSize } from './switch.spec.js';
 
   const uid = $props.id();
@@ -29,16 +30,16 @@
     name = $bindable(undefined),
     id = $bindable(undefined),
     size = $bindable('md'),
-    theme = $bindable(DEFAULT_SWITCH_THEME),
+    theme = $bindable(undefined),
     onChange = $bindable(undefined)
   }: Props = $props();
-
-  const defaultRegistration = createSwitchRegistration(DEFAULT_SWITCH_THEME);
+  const inheritedTheme = getThemeContext();
   const localId = `dk-switch-${uid}`;
 
-  let registration = $derived(theme.name === DEFAULT_SWITCH_THEME.name ? defaultRegistration : createSwitchRegistration(theme));
+  const activeTheme = $derived(resolveComponentTheme(theme, inheritedTheme, DEFAULT_SWITCH_THEME));
+  const styles = $derived(getSwitchCompiledStyles(activeTheme));
   let fieldId = $derived(id ?? localId);
-  let compiledCase = $derived(getSwitchRecipeCase(registration.recipe, { size }));
+  let compiledCase = $derived(getSwitchRecipeCase(styles, { size }));
   let slotStyles = $derived(serializeSwitchSlotStyles(compiledCase));
   let describedBy = $derived(description ? `${fieldId}-description` : undefined);
 

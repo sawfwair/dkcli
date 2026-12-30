@@ -1,43 +1,56 @@
 <script lang="ts">
+  import type { HTMLAttributes } from 'svelte/elements';
   import type { ThemeContract } from '@dkcli/core';
 
+  import { getThemeContext, resolveComponentTheme } from '../shared/theme-context.js';
   import {
     DEFAULT_BADGE_THEME,
-    createBadgeRegistration,
+    getBadgeCompiledStyles,
     getBadgeRecipeCase,
     serializeBadgeSlotStyles
   } from './badge.recipe.js';
   import type { BadgeEmphasis, BadgeSize, BadgeTone } from './badge.spec.js';
 
-  export let tone: BadgeTone = 'neutral';
-  export let emphasis: BadgeEmphasis = 'soft';
-  export let size: BadgeSize = 'md';
-  export let theme: ThemeContract = DEFAULT_BADGE_THEME;
+  interface Props extends HTMLAttributes<HTMLSpanElement> {
+    tone?: BadgeTone;
+    emphasis?: BadgeEmphasis;
+    size?: BadgeSize;
+    theme?: ThemeContract;
+  }
 
-  const defaultRegistration = createBadgeRegistration(DEFAULT_BADGE_THEME);
+  let {
+    tone = 'neutral',
+    emphasis = 'soft',
+    size = 'md',
+    theme = undefined,
+    class: className = '',
+    style = '',
+    ...restProps
+  }: Props = $props();
 
-  let registration = defaultRegistration;
-  let compiledCase = getBadgeRecipeCase(defaultRegistration.recipe, { tone, emphasis, size });
-  let slotStyles = serializeBadgeSlotStyles(compiledCase);
-
-  $: registration = theme.name === DEFAULT_BADGE_THEME.name ? defaultRegistration : createBadgeRegistration(theme);
-  $: compiledCase = getBadgeRecipeCase(registration.recipe, { tone, emphasis, size });
-  $: slotStyles = serializeBadgeSlotStyles(compiledCase);
+  const inheritedTheme = getThemeContext();
+  const activeTheme = $derived(resolveComponentTheme(theme, inheritedTheme, DEFAULT_BADGE_THEME));
+  const styles = $derived(getBadgeCompiledStyles(activeTheme));
+  const compiledCase = $derived(getBadgeRecipeCase(styles, { tone, emphasis, size }));
+  const slotStyles = $derived(serializeBadgeSlotStyles(compiledCase));
 </script>
 
 <span
-  class="dk-badge"
-  style={slotStyles.root}
+  class={['dk-badge', className].filter(Boolean).join(' ')}
+  style={[slotStyles.root, style].filter(Boolean).join(' ')}
   data-tone={tone}
   data-emphasis={emphasis}
   data-size={size}
+  {...restProps}
 >
   {#if $$slots.leading}
     <span class="badge-leading" style={slotStyles.leading}>
+      <!-- svelte-ignore slot_element_deprecated (Preserve the legacy named-slot API.) -->
       <slot name="leading" />
     </span>
   {/if}
   <span class="badge-label" style={slotStyles.label}>
+    <!-- svelte-ignore slot_element_deprecated (Preserve the legacy slot API.) -->
     <slot />
   </span>
 </span>

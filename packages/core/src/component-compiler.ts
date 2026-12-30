@@ -161,13 +161,16 @@ export type ComponentProofFixture = {
   pass: boolean;
 };
 
-export type CompiledComponentRecipe = {
+export type CompiledComponentStyles = {
   componentId: string;
   themeName: string;
   axes: Record<string, string[]>;
   states: ComponentStateName[];
   slots: string[];
   cases: Record<string, CompiledComponentCase>;
+};
+
+export type CompiledComponentRecipe = CompiledComponentStyles & {
   proofFixtures: ComponentProofFixture[];
 };
 
@@ -839,8 +842,8 @@ export function compileProjectComponentFixtures(
   return buildComponentProofFixtures({ ...spec, proofs }, recipe, theme);
 }
 
-/** Compiles recipe variables for every axis combination and evaluates mathematical fixtures. */
-export function compileComponentRecipe(spec: ComponentSpec, theme: ThemeContract): CompiledComponentRecipe {
+/** Compiles recipe CSS variables for every axis combination without evaluating mathematical proofs. */
+export function compileComponentStyles(spec: ComponentSpec, theme: ThemeContract): CompiledComponentStyles {
   validateComponentSpec(spec);
 
   const axisMap = createRecord<string[]>();
@@ -893,7 +896,7 @@ export function compileComponentRecipe(spec: ComponentSpec, theme: ThemeContract
     cases[compiledCase.caseKey] = compiledCase;
   }
 
-  const baseRecipe = {
+  return {
     componentId: spec.id,
     themeName: theme.name,
     axes: axisMap,
@@ -901,6 +904,11 @@ export function compileComponentRecipe(spec: ComponentSpec, theme: ThemeContract
     slots: spec.slots.map((slot) => slot.name),
     cases
   };
+}
+
+/** Compiles recipe variables for every axis combination and evaluates mathematical fixtures. */
+export function compileComponentRecipe(spec: ComponentSpec, theme: ThemeContract): CompiledComponentRecipe {
+  const baseRecipe = compileComponentStyles(spec, theme);
 
   return {
     ...baseRecipe,
@@ -911,4 +919,95 @@ export function compileComponentRecipe(spec: ComponentSpec, theme: ThemeContract
 /** Adds a normalized state suffix to a CSS variable name. */
 export function serializeStateVarName(name: string, state: ComponentStateName): string {
   return `${name}-${canonicalStateName(state)}`;
+}
+
+export type EmitComponentCssOptions = {
+  /** Attribute name used to target a component root. Defaults to `data-dk`. */
+  rootAttribute?: string;
+  /** Optional wrapper selector prefix (e.g. `[data-theme="dark"]`). */
+  scopeSelector?: string;
+};
+
+const STATE_SELECTORS: Partial<Record<ComponentStateName, string>> = {
+  hover: ':hover:not([data-disabled="true"]):not(:disabled)',
+  'focus-visible': ':focus-visible',
+  pressed: ':active:not([data-disabled="true"]):not(:disabled)',
+  disabled: '[data-disabled="true"]',
+  loading: '[data-loading="true"]',
+  selected: '[data-selected="true"]',
+  checked: '[data-checked="true"]',
+  indeterminate: '[data-indeterminate="true"]',
+  open: '[data-open="true"]',
+  invalid: '[data-invalid="true"]'
+};
+
+function buildCaseSelector(
+  componentId: string,
+  axes: Record<string, string>,
+  rootAttribute: string,
+  scopeSelector?: string
+): string {
+  const parts = [`[${rootAttribute}="${componentId}"]`];
+  for (const [axis, value] of Object.entries(axes).sort(([a], [b]) => a.localeCompare(b))) {
+    parts.push(`[data-${axis}="${value}"]`);
+  }
+  const base = parts.join('');
+  return scopeSelector ? `${scopeSelector} ${base}` : base;
+}
+
+function formatCssRule(selector: string, vars: Record<string, string>): string {
+  const entries = Object.entries(vars);
+  if (entries.length === 0) return '';
+  const body = entries
+    .map(([name, value]) => {
+      const prop = assertSafeCssCustomPropertyName(name, 'component CSS');
+      return `  ${prop}: ${assertSafeCssValue(value, prop)};`;
+    })
+    .join('\n');
+  return `${selector} {\n${body}\n}`;
+}
+
+/** Compiles a ComponentSpec + ThemeContract into static, framework-agnostic CSS custom property rules. */
+export function emitComponentCss(
+  spec: ComponentSpec,
+  theme: ThemeContract,
+  options: EmitComponentCssOptions = {}
+): string {
+  const styles = compileComponentStyles(spec, theme);
+  const rootAttr = options.rootAttribute ?? 'data-dk';
+  const scope = options.scopeSelector?.trim() || undefined;
+  const blocks: string[] = [`/* @dkcli/core component: ${spec.id} (${theme.name}) */`];
+
+  for (const compiledCase of Object.values(styles.cases)) {
+    const baseSel = buildCaseSelector(spec.id, compiledCase.axes, rootAttr, scope);
+
+    for (const [slotName, slotRecipe] of Object.entries(compiledCase.slots)) {
+      const slotSel = slotName === 'root' ? baseSel : `${baseSel} [data-dk-slot="${slotName}"]`;
+      const baseRule = formatCssRule(slotSel, slotRecipe.baseVars);
+      if (baseRule) blocks.push(baseRule);
+
+      for (const [stateName, stateVars] of Object.entries(slotRecipe.stateVars)) {
+        if (!stateVars || Object.keys(stateVars).length === 0) continue;
+        const stateSuffix = STATE_SELECTORS[stateName as ComponentStateName];
+        const stateSel = stateSuffix
+          ? slotName === 'root'
+            ? `${baseSel}${stateSuffix}`
+            : `${baseSel}${stateSuffix} [data-dk-slot="${slotName}"]`
+          : `${slotSel}[data-state="${stateName}"]`;
+        const stateRule = formatCssRule(stateSel, stateVars);
+        if (stateRule) blocks.push(stateRule);
+      }
+    }
+  }
+
+  return blocks.join('\n\n');
+}
+
+/** Compiles multiple ComponentSpecs into one combined static CSS stylesheet for any framework. */
+export function emitComponentsCss(
+  specs: readonly ComponentSpec[],
+  theme: ThemeContract,
+  options: EmitComponentCssOptions = {}
+): string {
+  return specs.map((spec) => emitComponentCss(spec, theme, options)).join('\n\n');
 }

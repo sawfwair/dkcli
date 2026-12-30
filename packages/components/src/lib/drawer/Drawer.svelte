@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { run } from 'svelte/legacy';
   import { createEventDispatcher, tick, untrack } from 'svelte';
   import type { ThemeContract } from '@dkcli/core';
+  import { getThemeContext, resolveComponentTheme } from '../shared/theme-context.js';
 
   import { getFocusableElements, trapFocus } from '../internal/behavior/index.js';
   import {
     DEFAULT_DRAWER_THEME,
-    createDrawerRegistration,
+    getDrawerCompiledStyles,
     getDrawerRecipeCase,
     serializeDrawerSlotStyles
   } from './drawer.recipe.js';
@@ -36,11 +36,10 @@
     description = $bindable(undefined),
     closeOnEscape = $bindable(true),
     closeOnOutsidePress = $bindable(true),
-    theme = $bindable(DEFAULT_DRAWER_THEME),
+    theme = $bindable(undefined),
     onOpenChange = $bindable(undefined)
   }: Props = $props();
-
-  const defaultRegistration = createDrawerRegistration(DEFAULT_DRAWER_THEME);
+  const inheritedTheme = getThemeContext();
   const localId = `dk-drawer-${uid}`;
 
   let internalOpen = $state(untrack(() => open));
@@ -94,8 +93,9 @@
       setOpen(false);
     }
   }
-  let registration = $derived(theme.name === DEFAULT_DRAWER_THEME.name ? defaultRegistration : createDrawerRegistration(theme));
-  run(() => {
+  const activeTheme = $derived(resolveComponentTheme(theme, inheritedTheme, DEFAULT_DRAWER_THEME));
+  const styles = $derived(getDrawerCompiledStyles(activeTheme));
+  $effect.pre(() => {
     if (open !== previousOpen) {
       const restoreFocus = !open && Boolean(surfaceEl?.contains(document.activeElement));
       internalOpen = open;
@@ -103,9 +103,9 @@
       if (restoreFocus) void returnFocus();
     }
   });
-  let compiledCase = $derived(getDrawerRecipeCase(registration.recipe, { size, side }));
+  let compiledCase = $derived(getDrawerRecipeCase(styles, { size, side }));
   let slotStyles = $derived(serializeDrawerSlotStyles(compiledCase));
-  run(() => {
+  $effect.pre(() => {
     if (internalOpen) {
       void focusSurface();
     }

@@ -1,4 +1,4 @@
-<script context="module" lang="ts">
+<script module lang="ts">
   export type TableRow = { id: string } & Record<string, unknown>;
   export type TableColumn = {
     key: string;
@@ -12,7 +12,8 @@
 </script>
 
 <script lang="ts">
-  import { createEventDispatcher } from 'svelte';
+  import { createEventDispatcher, untrack } from 'svelte';
+  import type { HTMLAttributes } from 'svelte/elements';
   import type { ThemeContract } from '@dkcli/core';
 
   import {
@@ -23,9 +24,10 @@
     toggleSortDirection,
     type TableSortDirection
   } from '../internal/behavior/index.js';
+  import { getThemeContext, resolveComponentTheme } from '../shared/theme-context.js';
   import {
     DEFAULT_TABLE_THEME,
-    createTableRegistration,
+    getTableCompiledStyles,
     getTableRecipeCase,
     serializeTableSlotStyles
   } from './table.recipe.js';
@@ -36,85 +38,118 @@
     selectionchange: { ids: string[] };
   }>();
 
-  export let columns: TableColumn[] = [];
-  export let rows: TableRow[] = [];
-  export let caption: string | undefined = undefined;
-  export let description: string | undefined = undefined;
-  export let size: TableSize = 'md';
-  export let selectable = false;
-  export let sortable = false;
-  export let stickyHeader = false;
-  export let sortBy: string | undefined = undefined;
-  export let sortDirection: TableSortDirection = 'asc';
-  export let selectedRowIds: string[] = [];
-  export let emptyTitle = 'No rows';
-  export let emptyDescription = '';
-  export let theme: ThemeContract = DEFAULT_TABLE_THEME;
-  export let onSortChange:
-    | ((detail: { sortBy: string; sortDirection: TableSortDirection }) => void)
-    | undefined = undefined;
-  export let onSelectionChange: ((detail: { ids: string[] }) => void) | undefined = undefined;
-
-  const defaultRegistration = createTableRegistration(DEFAULT_TABLE_THEME);
-
-  let registration = defaultRegistration;
-  let compiledCase = getTableRecipeCase(defaultRegistration.recipe, { size });
-  let slotStyles = serializeTableSlotStyles(compiledCase);
-  let internalSortBy = sortBy;
-  let internalSortDirection = sortDirection;
-  let internalSelectedRowIds = [...selectedRowIds];
-  let previousSelectedKey = selectedRowIds.join('|');
-  let previousSortKey = `${sortBy ?? ''}:${sortDirection}`;
-  let headerCheckbox: HTMLInputElement | null = null;
-  let sortableColumnKeys = new Set<string>();
-  let sortStateByColumn: Record<string, { ariaSort: 'ascending' | 'descending' | 'none'; indicator: string }> = {};
-
-  $: registration =
-    theme.name === DEFAULT_TABLE_THEME.name ? defaultRegistration : createTableRegistration(theme);
-  $: compiledCase = getTableRecipeCase(registration.recipe, { size });
-  $: slotStyles = serializeTableSlotStyles(compiledCase);
-  $: nextSortKey = `${sortBy ?? ''}:${sortDirection}`;
-  $: if (nextSortKey !== previousSortKey) {
-    internalSortBy = sortBy;
-    internalSortDirection = sortDirection;
-    previousSortKey = nextSortKey;
+  interface Props extends HTMLAttributes<HTMLDivElement> {
+    columns?: TableColumn[];
+    rows?: TableRow[];
+    caption?: string | undefined;
+    description?: string | undefined;
+    size?: TableSize;
+    selectable?: boolean;
+    sortable?: boolean;
+    stickyHeader?: boolean;
+    sortBy?: string | undefined;
+    sortDirection?: TableSortDirection;
+    selectedRowIds?: string[];
+    emptyTitle?: string;
+    emptyDescription?: string;
+    theme?: ThemeContract;
+    onSortChange?:
+      | ((detail: { sortBy: string; sortDirection: TableSortDirection }) => void)
+      | undefined;
+    onSelectionChange?: ((detail: { ids: string[] }) => void) | undefined;
   }
-  $: nextSelectedKey = selectedRowIds.join('|');
-  $: if (nextSelectedKey !== previousSelectedKey) {
-    internalSelectedRowIds = [...selectedRowIds];
-    previousSelectedKey = nextSelectedKey;
-  }
-  $: activeSortColumn = columns.find((column) => column.key === internalSortBy);
-  $: sortedRows =
+
+  let {
+    columns = [],
+    rows = [],
+    caption = undefined,
+    description = undefined,
+    size = 'md',
+    selectable = false,
+    sortable = false,
+    stickyHeader = false,
+    sortBy = $bindable(undefined),
+    sortDirection = $bindable('asc'),
+    selectedRowIds = $bindable([]),
+    emptyTitle = 'No rows',
+    emptyDescription = '',
+    theme = undefined,
+    onSortChange = undefined,
+    onSelectionChange = undefined,
+    class: className = '',
+    style = '',
+    ...restProps
+  }: Props = $props();
+
+  const inheritedTheme = getThemeContext();
+
+  let internalSortBy = $state<string | undefined>(untrack(() => sortBy));
+  let internalSortDirection = $state<TableSortDirection>(untrack(() => sortDirection));
+  let internalSelectedRowIds = $state<string[]>(untrack(() => [...selectedRowIds]));
+  let previousSelectedKey = $state(untrack(() => selectedRowIds.join('|')));
+  let previousSortKey = $state(untrack(() => `${sortBy ?? ''}:${sortDirection}`));
+  let headerCheckbox: HTMLInputElement | null = $state(null);
+
+  const activeTheme = $derived(resolveComponentTheme(theme, inheritedTheme, DEFAULT_TABLE_THEME));
+  const styles = $derived(getTableCompiledStyles(activeTheme));
+  const compiledCase = $derived(getTableRecipeCase(styles, { size }));
+  const slotStyles = $derived(serializeTableSlotStyles(compiledCase));
+  const nextSortKey = $derived(`${sortBy ?? ''}:${sortDirection}`);
+  const nextSelectedKey = $derived(selectedRowIds.join('|'));
+
+  $effect.pre(() => {
+    if (nextSortKey !== previousSortKey) {
+      internalSortBy = sortBy;
+      internalSortDirection = sortDirection;
+      previousSortKey = nextSortKey;
+    }
+  });
+  $effect.pre(() => {
+    if (nextSelectedKey !== previousSelectedKey) {
+      internalSelectedRowIds = [...selectedRowIds];
+      previousSelectedKey = nextSelectedKey;
+    }
+  });
+
+  const sortableColumnKeys = $derived(
+    new Set(columns.filter((column) => column.sortable ?? sortable).map((column) => column.key))
+  );
+  const activeSortColumn = $derived(columns.find((column) => column.key === internalSortBy));
+  const sortedRows = $derived(
     activeSortColumn && sortableColumnKeys.has(activeSortColumn.key)
       ? sortTableRows(rows, columns, internalSortBy, internalSortDirection)
-      : rows;
-  $: selectableRowIds = selectable ? sortedRows.map((row) => row.id) : [];
-  $: allSelected =
+      : rows
+  );
+  const selectableRowIds = $derived(selectable ? sortedRows.map((row) => row.id) : []);
+  const allSelected = $derived(
     selectableRowIds.length > 0 &&
-    selectableRowIds.every((rowId) => internalSelectedRowIds.includes(rowId));
-  $: partiallySelected =
-    selectableRowIds.some((rowId) => internalSelectedRowIds.includes(rowId)) && !allSelected;
-  $: sortableColumnKeys = new Set(
-    columns.filter((column) => column.sortable ?? sortable).map((column) => column.key)
+      selectableRowIds.every((rowId) => internalSelectedRowIds.includes(rowId))
   );
-  $: sortStateByColumn = Object.fromEntries(
-    columns.map((column) => {
-      const sortableColumn = sortableColumnKeys.has(column.key);
-      const active = sortableColumn && internalSortBy === column.key;
+  const partiallySelected = $derived(
+    selectableRowIds.some((rowId) => internalSelectedRowIds.includes(rowId)) && !allSelected
+  );
+  const sortStateByColumn = $derived<Record<string, { ariaSort: 'ascending' | 'descending' | 'none'; indicator: string }>>(
+    Object.fromEntries(
+      columns.map((column) => {
+        const sortableColumn = sortableColumnKeys.has(column.key);
+        const active = sortableColumn && internalSortBy === column.key;
 
-      return [
-        column.key,
-        {
-          ariaSort: !active ? 'none' : internalSortDirection === 'asc' ? 'ascending' : 'descending',
-          indicator: !active ? '↕' : internalSortDirection === 'asc' ? '↑' : '↓'
-        }
-      ];
-    })
+        return [
+          column.key,
+          {
+            ariaSort: !active ? 'none' : internalSortDirection === 'asc' ? 'ascending' : 'descending',
+            indicator: !active ? '↕' : internalSortDirection === 'asc' ? '↑' : '↓'
+          }
+        ];
+      })
+    )
   );
-  $: if (headerCheckbox) {
-    headerCheckbox.indeterminate = partiallySelected;
-  }
+
+  $effect.pre(() => {
+    if (headerCheckbox) {
+      headerCheckbox.indeterminate = partiallySelected;
+    }
+  });
 
   function updateSort(column: TableColumn): void {
     if (!sortableColumnKeys.has(column.key)) {
@@ -131,6 +166,7 @@
     internalSortDirection = next.sortDirection;
     sortBy = next.sortBy;
     sortDirection = next.sortDirection;
+    previousSortKey = `${next.sortBy}:${next.sortDirection}`;
     onSortChange?.(next);
     dispatch('sortchange', next);
   }
@@ -138,6 +174,7 @@
   function updateSelection(ids: string[]): void {
     internalSelectedRowIds = ids;
     selectedRowIds = ids;
+    previousSelectedKey = ids.join('|');
     onSelectionChange?.({ ids });
     dispatch('selectionchange', { ids });
   }
@@ -159,7 +196,12 @@
   }
 </script>
 
-<div class="dk-table" style={slotStyles.root} data-size={size}>
+<div
+  class={['dk-table', className].filter(Boolean).join(' ')}
+  style={[slotStyles.root, style].filter(Boolean).join(' ')}
+  data-size={size}
+  {...restProps}
+>
   {#if caption || description}
     <div class="table-copy">
       {#if caption}

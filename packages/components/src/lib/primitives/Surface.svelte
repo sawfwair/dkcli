@@ -1,10 +1,27 @@
 <script lang="ts">
-  export let as: 'div' | 'section' | 'article' = 'div';
-  export let tone: 'default' | 'overlay' | 'subtle' = 'default';
-  export let style = '';
+  import type { HTMLAttributes } from 'svelte/elements';
+
+  interface Props extends HTMLAttributes<HTMLElement> {
+    as?: 'div' | 'section' | 'article';
+    tone?: 'default' | 'overlay' | 'subtle';
+  }
+
+  let {
+    as = 'div',
+    tone = 'default',
+    class: className = '',
+    style = '',
+    ...restProps
+  }: Props = $props();
 </script>
 
-<svelte:element this={as} class={`dk-surface tone-${tone}`} {style}>
+<svelte:element
+  this={as}
+  class={['dk-surface', `tone-${tone}`, className].filter(Boolean).join(' ')}
+  {style}
+  {...restProps}
+>
+  <!-- svelte-ignore slot_element_deprecated (Preserve the legacy slot API.) -->
   <slot />
 </svelte:element>
 

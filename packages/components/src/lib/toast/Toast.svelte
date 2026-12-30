@@ -1,4 +1,4 @@
-<script context="module" lang="ts">
+<script module lang="ts">
   export type ToastTone = 'neutral' | 'brand' | 'success' | 'warning' | 'danger';
 
   export type ToastItem = {
@@ -12,14 +12,16 @@
 </script>
 
 <script lang="ts">
-  import { createEventDispatcher, onDestroy } from 'svelte';
+  import { createEventDispatcher, onDestroy, untrack } from 'svelte';
+  import type { HTMLAttributes } from 'svelte/elements';
   import { resolveTokenExpr, type ThemeContract } from '@dkcli/core';
 
   import { portal } from '../internal/behavior/index.js';
+  import { getThemeContext, resolveComponentTheme } from '../shared/theme-context.js';
   import { sanitizeHref } from '../shared/url.js';
   import {
     DEFAULT_TOAST_THEME,
-    createToastRegistration,
+    getToastCompiledStyles,
     getToastRecipeCase,
     serializeToastSlotStyles
   } from './toast.recipe.js';
@@ -27,28 +29,44 @@
 
   const dispatch = createEventDispatcher<{ dismiss: { id: string }; action: { id: string } }>();
 
-  export let items: ToastItem[] = [];
-  export let placement: ToastPlacement = 'bottom-right';
-  export let durationMs = 5000;
-  export let dismissible = true;
-  export let theme: ThemeContract = DEFAULT_TOAST_THEME;
-  export let onDismiss: ((detail: { id: string }) => void) | undefined = undefined;
-  export let onAction: ((detail: { id: string }) => void) | undefined = undefined;
+  interface Props extends HTMLAttributes<HTMLDivElement> {
+    items?: ToastItem[];
+    placement?: ToastPlacement;
+    durationMs?: number;
+    dismissible?: boolean;
+    theme?: ThemeContract;
+    onDismiss?: ((detail: { id: string }) => void) | undefined;
+    onAction?: ((detail: { id: string }) => void) | undefined;
+  }
 
-  const defaultRegistration = createToastRegistration(DEFAULT_TOAST_THEME);
+  let {
+    items = [],
+    placement = 'bottom-right',
+    durationMs = 5000,
+    dismissible = true,
+    theme = undefined,
+    onDismiss = undefined,
+    onAction = undefined,
+    class: className = '',
+    style = '',
+    ...restProps
+  }: Props = $props();
 
-  let registration = defaultRegistration;
-  let dismissedIds = new Set<string>();
-  let timers = new Map<string, ReturnType<typeof setTimeout>>();
-  let previousDuration = durationMs;
-  let compiledCase = getToastRecipeCase(defaultRegistration.recipe, { placement });
-  let slotStyles = serializeToastSlotStyles(compiledCase);
+  const inheritedTheme = getThemeContext();
 
-  $: registration = theme.name === DEFAULT_TOAST_THEME.name ? defaultRegistration : createToastRegistration(theme);
-  $: compiledCase = getToastRecipeCase(registration.recipe, { placement });
-  $: slotStyles = serializeToastSlotStyles(compiledCase);
-  $: visibleItems = items.filter((item) => !dismissedIds.has(item.id));
-  $: syncTimers(visibleItems, durationMs);
+  let dismissedIds = $state(new Set<string>());
+  const timers = new Map<string, ReturnType<typeof setTimeout>>();
+  let previousDuration = untrack(() => durationMs);
+
+  const activeTheme = $derived(resolveComponentTheme(theme, inheritedTheme, DEFAULT_TOAST_THEME));
+  const styles = $derived(getToastCompiledStyles(activeTheme));
+  const compiledCase = $derived(getToastRecipeCase(styles, { placement }));
+  const slotStyles = $derived(serializeToastSlotStyles(compiledCase));
+  const visibleItems = $derived(items.filter((item) => !dismissedIds.has(item.id)));
+
+  $effect.pre(() => {
+    syncTimers(visibleItems, durationMs);
+  });
 
   onDestroy(() => {
     for (const handle of timers.values()) {
@@ -94,14 +112,14 @@
   }
 
   function toneStyles(tone: ToastTone): string {
-    const neutralFg = String(resolveTokenExpr(theme, { ref: 'color.on-surface' }));
-    const neutralBg = String(resolveTokenExpr(theme, { ref: 'color.surface-bright' }));
+    const neutralFg = String(resolveTokenExpr(activeTheme, { ref: 'color.on-surface' }));
+    const neutralBg = String(resolveTokenExpr(activeTheme, { ref: 'color.surface-bright' }));
 
     if (tone === 'brand') {
       return [
-        `--dk-toast-item-bg: ${resolveTokenExpr(theme, { alias: 'status-brand-bg' })};`,
-        `--dk-toast-item-fg: ${resolveTokenExpr(theme, { alias: 'status-brand-fg' })};`,
-        `--dk-toast-item-border: ${resolveTokenExpr(theme, { alias: 'status-brand-border' })};`
+        `--dk-toast-item-bg: ${resolveTokenExpr(activeTheme, { alias: 'status-brand-bg' })};`,
+        `--dk-toast-item-fg: ${resolveTokenExpr(activeTheme, { alias: 'status-brand-fg' })};`,
+        `--dk-toast-item-border: ${resolveTokenExpr(activeTheme, { alias: 'status-brand-border' })};`
       ].join(' ');
     }
 
@@ -109,20 +127,26 @@
       return [
         `--dk-toast-item-bg: ${neutralBg};`,
         `--dk-toast-item-fg: ${neutralFg};`,
-        `--dk-toast-item-border: ${resolveTokenExpr(theme, { alias: `status-${tone}-border` })};`
+        `--dk-toast-item-border: ${resolveTokenExpr(activeTheme, { alias: `status-${tone}-border` })};`
       ].join(' ');
     }
 
     return [
       `--dk-toast-item-bg: ${neutralBg};`,
       `--dk-toast-item-fg: ${neutralFg};`,
-      `--dk-toast-item-border: ${resolveTokenExpr(theme, { alias: 'status-neutral-border' })};`
+      `--dk-toast-item-border: ${resolveTokenExpr(activeTheme, { alias: 'status-neutral-border' })};`
     ].join(' ');
   }
 </script>
 
 {#if visibleItems.length > 0}
-  <div class="dk-toast-stack" style={slotStyles.root} data-placement={placement} use:portal>
+  <div
+    class={['dk-toast-stack', className].filter(Boolean).join(' ')}
+    style={[slotStyles.root, style].filter(Boolean).join(' ')}
+    data-placement={placement}
+    use:portal
+    {...restProps}
+  >
     {#each visibleItems as item (item.id)}
       {@const safeActionHref = sanitizeHref(item.actionHref)}
       <article class="toast-item" style={`${slotStyles.item} ${toneStyles(item.tone)}`} role="status">

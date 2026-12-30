@@ -1,34 +1,51 @@
 <script lang="ts">
+  import type { HTMLAttributes } from 'svelte/elements';
   import type { ThemeContract } from '@dkcli/core';
 
+  import { getThemeContext, resolveComponentTheme } from '../shared/theme-context.js';
   import {
     DEFAULT_EMPTY_STATE_THEME,
-    createEmptyStateRegistration,
+    getEmptyStateCompiledStyles,
     getEmptyStateRecipeCase,
     serializeEmptyStateSlotStyles
   } from './empty-state.recipe.js';
   import type { EmptyStateSize, EmptyStateTone } from './empty-state.spec.js';
 
-  export let title = 'No items';
-  export let description = '';
-  export let tone: EmptyStateTone = 'neutral';
-  export let size: EmptyStateSize = 'md';
-  export let theme: ThemeContract = DEFAULT_EMPTY_STATE_THEME;
+  interface Props extends HTMLAttributes<HTMLElement> {
+    title?: string;
+    description?: string;
+    tone?: EmptyStateTone;
+    size?: EmptyStateSize;
+    theme?: ThemeContract;
+  }
 
-  const defaultRegistration = createEmptyStateRegistration(DEFAULT_EMPTY_STATE_THEME);
+  let {
+    title = 'No items',
+    description = '',
+    tone = 'neutral',
+    size = 'md',
+    theme = undefined,
+    class: className = '',
+    style = '',
+    ...restProps
+  }: Props = $props();
 
-  let registration = defaultRegistration;
-  let compiledCase = getEmptyStateRecipeCase(defaultRegistration.recipe, { tone, size });
-  let slotStyles = serializeEmptyStateSlotStyles(compiledCase);
-
-  $: registration = theme.name === DEFAULT_EMPTY_STATE_THEME.name ? defaultRegistration : createEmptyStateRegistration(theme);
-  $: compiledCase = getEmptyStateRecipeCase(registration.recipe, { tone, size });
-  $: slotStyles = serializeEmptyStateSlotStyles(compiledCase);
+  const inheritedTheme = getThemeContext();
+  const activeTheme = $derived(resolveComponentTheme(theme, inheritedTheme, DEFAULT_EMPTY_STATE_THEME));
+  const styles = $derived(getEmptyStateCompiledStyles(activeTheme));
+  const compiledCase = $derived(getEmptyStateRecipeCase(styles, { tone, size }));
+  const slotStyles = $derived(serializeEmptyStateSlotStyles(compiledCase));
 </script>
 
-<section class="dk-empty-state" style={slotStyles.root} data-tone={tone}>
+<section
+  class={['dk-empty-state', className].filter(Boolean).join(' ')}
+  style={[slotStyles.root, style].filter(Boolean).join(' ')}
+  data-tone={tone}
+  {...restProps}
+>
   {#if $$slots.icon}
     <div class="empty-icon" style={slotStyles.icon}>
+      <!-- svelte-ignore slot_element_deprecated (Preserve the legacy named-slot API.) -->
       <slot name="icon" />
     </div>
   {/if}
@@ -42,6 +59,7 @@
 
   {#if $$slots.actions}
     <div class="empty-actions" style={slotStyles.actions}>
+      <!-- svelte-ignore slot_element_deprecated (Preserve the legacy named-slot API.) -->
       <slot name="actions" />
     </div>
   {/if}

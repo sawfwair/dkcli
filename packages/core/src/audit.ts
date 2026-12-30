@@ -1,6 +1,6 @@
 // Extracts CSS values and scores source heuristics without browser rendering.
 
-import { hexToOklch, apcaContrast, apcaCheck, oklchToHex } from './color.ts';
+import { hexToOklch, apcaContrast, apcaCheck, oklchToHex, parseCssColor, solveApcaContrast } from './color.ts';
 import { RATIOS } from './scale.ts';
 
 // Types
@@ -55,7 +55,257 @@ export type RenderedAuditReport = AuditReport & {
   selectorCount: number;
 };
 
+type CssDeclaration = { property: string; value: string };
+type CssRuleNode = {
+  prelude: string;
+  declarations: CssDeclaration[];
+  children: CssRuleNode[];
+};
+
+// Lightweight CSS tokenizer & nested block parser
+
+function stripCssComments(css: string): string {
+  let out = '';
+  let quote: '' | '"' | "'" = '';
+  for (let i = 0; i < css.length; i++) {
+    const ch = css[i];
+    if (quote) {
+      out += ch;
+      if (ch === '\\' && i + 1 < css.length) {
+        out += css[++i];
+      } else if (ch === quote) {
+        quote = '';
+      }
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      out += ch;
+      continue;
+    }
+    if (ch === '/' && css[i + 1] === '*') {
+      const end = css.indexOf('*/', i + 2);
+      if (end === -1) break;
+      i = end + 1;
+      out += ' ';
+      continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+function findMatchingBrace(text: string, openIndex: number): number {
+  let depth = 0;
+  let quote: '' | '"' | "'" = '';
+  for (let i = openIndex; i < text.length; i++) {
+    const ch = text[i];
+    if (quote) {
+      if (ch === '\\') {
+        i++;
+      } else if (ch === quote) {
+        quote = '';
+      }
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (ch === '{') {
+      depth++;
+    } else if (ch === '}') {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return text.length;
+}
+
+function parseBlockContent(body: string): { declarations: CssDeclaration[]; children: CssRuleNode[] } {
+  const declarations: CssDeclaration[] = [];
+  const children: CssRuleNode[] = [];
+  let start = 0;
+  let parenDepth = 0;
+  let bracketDepth = 0;
+  let quote: '' | '"' | "'" = '';
+
+  const pushDeclaration = (raw: string): void => {
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.startsWith('@')) return;
+    const colon = trimmed.indexOf(':');
+    if (colon <= 0) return;
+    const property = trimmed.slice(0, colon).trim().toLowerCase();
+    const value = trimmed
+      .slice(colon + 1)
+      .replace(/\s*!important\s*$/i, '')
+      .trim();
+    if (property && value) {
+      declarations.push({ property, value });
+    }
+  };
+
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i];
+    if (quote) {
+      if (ch === '\\') i++;
+      else if (ch === quote) quote = '';
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (ch === '(') {
+      parenDepth++;
+      continue;
+    }
+    if (ch === ')') {
+      parenDepth = Math.max(0, parenDepth - 1);
+      continue;
+    }
+    if (ch === '[') {
+      bracketDepth++;
+      continue;
+    }
+    if (ch === ']') {
+      bracketDepth = Math.max(0, bracketDepth - 1);
+      continue;
+    }
+
+    if (parenDepth === 0 && bracketDepth === 0) {
+      if (ch === ';') {
+        pushDeclaration(body.slice(start, i));
+        start = i + 1;
+      } else if (ch === '{') {
+        const prelude = body.slice(start, i).trim();
+        const closeIndex = findMatchingBrace(body, i);
+        const inner = body.slice(i + 1, closeIndex);
+        if (prelude) {
+          const parsedInner = parseBlockContent(inner);
+          children.push({
+            prelude,
+            declarations: parsedInner.declarations,
+            children: parsedInner.children
+          });
+        }
+        i = closeIndex;
+        start = closeIndex + 1;
+      }
+    }
+  }
+
+  if (start < body.length) {
+    pushDeclaration(body.slice(start));
+  }
+
+  return { declarations, children };
+}
+
+const SKIPPED_AT_RULE_RE = /^@(?:(?:-webkit-|-moz-|-o-)?keyframes|font-face|property|counter-style|page|font-palette-values)\b/i;
+const CONTAINER_AT_RULE_RE = /^@(?:media|supports|layer|container|scope|document|starting-style)\b/i;
+const ROOT_SELECTOR_RE = /(?:^|,)\s*(?::root|html|:host)\s*(?:,|$)/i;
+
+function combineSelectors(parent: string, child: string): string {
+  const cleanChild = child.replace(/\s+/g, ' ').trim();
+  if (!parent) return cleanChild;
+  if (cleanChild.includes('&')) {
+    return cleanChild.replace(/&/g, parent);
+  }
+  return `${parent} ${cleanChild}`.trim();
+}
+
+function splitTopLevelArgs(input: string): string[] {
+  const args: string[] = [];
+  let start = 0;
+  let depth = 0;
+  let quote: '' | '"' | "'" = '';
+  for (let i = 0; i < input.length; i++) {
+    const ch = input[i];
+    if (quote) {
+      if (ch === '\\') i++;
+      else if (ch === quote) quote = '';
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === '(') {
+      depth++;
+    } else if (ch === ')') {
+      depth = Math.max(0, depth - 1);
+    } else if (ch === ',' && depth === 0) {
+      args.push(input.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  args.push(input.slice(start).trim());
+  return args;
+}
+
+function findMatchingParen(text: string, openIndex: number): number {
+  let depth = 0;
+  for (let i = openIndex; i < text.length; i++) {
+    if (text[i] === '(') depth++;
+    else if (text[i] === ')') {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+function resolveCssVars(
+  value: string,
+  vars: Map<string, string>,
+  seen: Set<string> = new Set()
+): string {
+  let result = '';
+  let i = 0;
+  while (i < value.length) {
+    const matchIndex = value.toLowerCase().indexOf('var(', i);
+    if (matchIndex === -1) {
+      result += value.slice(i);
+      break;
+    }
+    result += value.slice(i, matchIndex);
+    const openParen = matchIndex + 3;
+    const closeParen = findMatchingParen(value, openParen);
+    if (closeParen === -1) {
+      result += value.slice(matchIndex);
+      break;
+    }
+    const inner = value.slice(openParen + 1, closeParen);
+    const [rawName, ...fallbackParts] = splitTopLevelArgs(inner);
+    const name = rawName.trim();
+    const fallback = fallbackParts.join(', ').trim();
+
+    if (name.startsWith('--') && vars.has(name) && !seen.has(name)) {
+      const nextSeen = new Set(seen);
+      nextSeen.add(name);
+      result += resolveCssVars(vars.get(name)!, vars, nextSeen);
+    } else if (fallback) {
+      result += resolveCssVars(fallback, vars, seen);
+    } else {
+      result += value.slice(matchIndex, closeParen + 1);
+    }
+    i = closeParen + 1;
+  }
+  return result;
+}
+
 // CSS value extraction
+
+const NON_COLOR_KEYWORDS = new Set([
+  'transparent',
+  'currentcolor',
+  'inherit',
+  'initial',
+  'unset',
+  'revert',
+  'revert-layer',
+  'none',
+  'auto'
+]);
 
 function hslToHex(h: number, s: number, l: number): string {
   s /= 100; l /= 100;
@@ -68,41 +318,110 @@ function hslToHex(h: number, s: number, l: number): string {
   return `#${f(0)}${f(8)}${f(4)}`;
 }
 
-function colorToHex(val: string): string | null {
+function colorToHex(raw: string): string | null {
+  const val = raw.trim();
+  if (!val || NON_COLOR_KEYWORDS.has(val.toLowerCase())) return null;
+
+  // light-dark(lightColor, darkColor) -> evaluate the light value
+  const ldIdx = val.toLowerCase().indexOf('light-dark(');
+  if (ldIdx !== -1) {
+    const open = ldIdx + 'light-dark'.length;
+    const close = findMatchingParen(val, open);
+    if (close !== -1) {
+      const [lightArg] = splitTopLevelArgs(val.slice(open + 1, close));
+      if (lightArg) return colorToHex(lightArg);
+    }
+  }
+
   // Hex
   const hexM = val.match(/#([0-9a-fA-F]{3,8})\b/);
   if (hexM) {
     let h = hexM[1];
-    if (h.length === 3) h = h[0]+h[0]+h[1]+h[1]+h[2]+h[2];
+    if (h.length === 3 || h.length === 4) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
     if (h.length >= 6) return '#' + h.slice(0, 6).toLowerCase();
   }
-  // rgb/rgba
-  const rgbM = val.match(/rgba?\(\s*(\d+)\s*[,\s]\s*(\d+)\s*[,\s]\s*(\d+)/);
+  // rgb/rgba (legacy comma or modern space syntax)
+  const rgbM = val.match(/rgba?\(\s*([\d.]+%?)\s*[,\s]\s*([\d.]+%?)\s*[,\s]\s*([\d.]+%?)/i);
   if (rgbM) {
-    const [, r, g, b] = rgbM;
-    return '#' + [r, g, b].map(c => Number(c).toString(16).padStart(2, '0')).join('');
+    const toByte = (token: string): number => {
+      const num = token.endsWith('%') ? (Number.parseFloat(token) / 100) * 255 : Number.parseFloat(token);
+      return Math.round(Math.max(0, Math.min(255, num)));
+    };
+    return '#' + [rgbM[1], rgbM[2], rgbM[3]].map((c) => toByte(c).toString(16).padStart(2, '0')).join('');
   }
-  // hsl
-  const hslM = val.match(/hsla?\(\s*([\d.]+)\s*[,\s]\s*([\d.]+)%\s*[,\s]\s*([\d.]+)%/);
+  // hsl/hsla (legacy comma or modern space syntax)
+  const hslM = val.match(/hsla?\(\s*([\d.]+)(?:deg)?\s*[,\s]\s*([\d.]+)%\s*[,\s]\s*([\d.]+)%/i);
   if (hslM) return hslToHex(Number(hslM[1]), Number(hslM[2]), Number(hslM[3]));
-  // oklch
-  const oklchM = val.match(/oklch\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)/);
-  if (oklchM) return oklchToHex(Number(oklchM[1]), Number(oklchM[2]), Number(oklchM[3]));
+  // oklch (supports both 0..1 and 0%..100% lightness)
+  const oklchM = val.match(/oklch\(\s*([\d.]+)(%?)\s+([\d.]+)\s+([\d.]+)/i);
+  if (oklchM) {
+    const l = oklchM[2] === '%' ? Number(oklchM[1]) / 100 : Number(oklchM[1]);
+    return oklchToHex(l, Number(oklchM[3]), Number(oklchM[4]));
+  }
+  // Modern CSS color spaces, color-mix, and named colors via colorjs.io
+  const colorFnM = val.match(/(?:oklab|lab|lch|color|color-mix)\([^)]*(?:\([^)]*\)[^)]*)*\)/i);
+  const candidate = colorFnM ? colorFnM[0] : /^[a-z]+$/i.test(val) ? val : null;
+  if (candidate && !NON_COLOR_KEYWORDS.has(candidate.toLowerCase())) {
+    try {
+      return parseCssColor(candidate).hex.toLowerCase();
+    } catch {
+      return null;
+    }
+  }
   return null;
 }
 
 function parsePxValue(val: string): number | null {
-  const pxM = val.match(/([\d.]+)\s*px/);
+  const trimmed = val.trim();
+  // clamp(min, preferred, max) -> evaluate average of min and max bounds
+  const clampIdx = trimmed.toLowerCase().indexOf('clamp(');
+  if (clampIdx !== -1) {
+    const open = clampIdx + 'clamp'.length;
+    const close = findMatchingParen(trimmed, open);
+    if (close !== -1) {
+      const args = splitTopLevelArgs(trimmed.slice(open + 1, close));
+      if (args.length === 3) {
+        const minPx = parsePxValue(args[0]);
+        const maxPx = parsePxValue(args[2]);
+        if (minPx !== null && maxPx !== null) {
+          return parseFloat(((minPx + maxPx) / 2).toFixed(2));
+        }
+        return maxPx ?? minPx;
+      }
+    }
+  }
+  const pxM = trimmed.match(/([\d.]+)\s*px/i);
   if (pxM) return Number(pxM[1]);
-  const remM = val.match(/([\d.]+)\s*rem/);
+  const remM = trimmed.match(/([\d.]+)\s*rem/i);
   if (remM) return Number(remM[1]) * 16;
-  const emM = val.match(/([\d.]+)\s*em/);
+  const emM = trimmed.match(/([\d.]+)\s*em/i);
   if (emM) return Number(emM[1]) * 16;
   return null;
 }
 
+function tokenizeCssValues(val: string): string[] {
+  const parts: string[] = [];
+  let start = 0;
+  let depth = 0;
+  for (let i = 0; i < val.length; i++) {
+    const ch = val[i];
+    if (ch === '(') depth++;
+    else if (ch === ')') depth = Math.max(0, depth - 1);
+    else if (/\s/.test(ch) && depth === 0) {
+      const piece = val.slice(start, i).trim();
+      if (piece) parts.push(piece);
+      start = i + 1;
+    }
+  }
+  const tail = val.slice(start).trim();
+  if (tail) parts.push(tail);
+  return parts;
+}
+
 function parseSpacingValues(val: string): number[] {
-  const parts = val.split(/\s+/).filter(p => !p.includes('auto') && !p.includes('%') && !p.includes('var('));
+  const parts = tokenizeCssValues(val).filter(
+    (p) => !p.includes('auto') && !p.includes('%') && !p.toLowerCase().includes('var(')
+  );
   return parts.map(parsePxValue).filter((v): v is number => v !== null && v > 0);
 }
 
@@ -111,12 +430,30 @@ function resolveWeight(w: string): number {
   return map[w.toLowerCase()] ?? (Number(w) || 400);
 }
 
-/** Extracts supported declaration values from source CSS without resolving the cascade. */
+function collectRootVars(nodes: CssRuleNode[], vars: Map<string, string>): void {
+  for (const node of nodes) {
+    if (SKIPPED_AT_RULE_RE.test(node.prelude)) continue;
+    if (CONTAINER_AT_RULE_RE.test(node.prelude)) {
+      collectRootVars(node.children, vars);
+      continue;
+    }
+    if (ROOT_SELECTOR_RE.test(node.prelude)) {
+      for (const decl of node.declarations) {
+        if (decl.property.startsWith('--')) {
+          vars.set(decl.property, decl.value);
+        }
+      }
+    }
+    collectRootVars(node.children, vars);
+  }
+}
+
+/** Extracts supported declaration values from source CSS (including comments, nesting, at-rules, and :root var() tokens) without browser rendering. */
 export function extractCssValues(css: string): ExtractedValues {
-  // Strip @keyframes and @font-face blocks
-  const cleaned = css
-    .replace(/@keyframes\s+[\w-]+\s*\{[^}]*(?:\{[^}]*\}[^}]*)*\}/g, '')
-    .replace(/@font-face\s*\{[^}]*\}/g, '');
+  const cleaned = stripCssComments(css);
+  const root = parseBlockContent(cleaned);
+  const globalVars = new Map<string, string>();
+  collectRootVars(root.children, globalVars);
 
   const textColors: ExtractedColor[] = [];
   const bgColors: ExtractedColor[] = [];
@@ -127,74 +464,91 @@ export function extractCssValues(css: string): ExtractedValues {
   const borderRadii: Array<{ px: number; selector: string }> = [];
   const colorPairs: ColorPair[] = [];
 
-  // Split into rule blocks
-  const ruleRe = /([^{}]*?)\{([^{}]*?)\}/g;
-  let match: RegExpExecArray | null;
-  while ((match = ruleRe.exec(cleaned)) !== null) {
-    const selector = match[1].trim().split('\n').pop()?.trim() || '';
-    const body = match[2];
+  const visitNodes = (nodes: CssRuleNode[], parentSelector: string, inheritedVars: Map<string, string>): void => {
+    for (const node of nodes) {
+      if (SKIPPED_AT_RULE_RE.test(node.prelude)) continue;
+      if (CONTAINER_AT_RULE_RE.test(node.prelude)) {
+        visitNodes(node.children, parentSelector, inheritedVars);
+        continue;
+      }
 
-    let textHex: string | null = null;
-    let bgHex: string | null = null;
-    let fSize = 16;
-    let fWeight = 400;
+      const selector = combineSelectors(parentSelector, node.prelude);
+      const localVars = new Map(inheritedVars);
+      for (const decl of node.declarations) {
+        if (decl.property.startsWith('--')) {
+          localVars.set(decl.property, decl.value);
+        }
+      }
 
-    // Text color
-    const colorM = body.match(/(?:^|;)\s*color\s*:\s*([^;]+)/i);
-    if (colorM) {
-      const hex = colorToHex(colorM[1]);
-      if (hex) { textColors.push({ hex, selector }); textHex = hex; }
-    }
+      let textHex: string | null = null;
+      let bgHex: string | null = null;
+      let fSize = 16;
+      let fWeight = 400;
 
-    // Background color
-    const bgM = body.match(/(?:background-color|background)\s*:\s*([^;]+)/i);
-    if (bgM && !bgM[1].includes('url(') && !bgM[1].includes('gradient')) {
-      const hex = colorToHex(bgM[1]);
-      if (hex) { bgColors.push({ hex, selector }); bgHex = hex; }
-    }
+      for (const decl of node.declarations) {
+        if (decl.property.startsWith('--')) continue;
+        const resolved = resolveCssVars(decl.value, localVars);
 
-    // Font size
-    const fsM = body.match(/font-size\s*:\s*([^;]+)/i);
-    if (fsM) {
-      const px = parsePxValue(fsM[1]);
-      if (px && px > 0) { fontSizes.push({ px, selector }); fSize = px; }
-    }
+        if (decl.property === 'color') {
+          const hex = colorToHex(resolved);
+          if (hex) {
+            textColors.push({ hex, selector });
+            textHex = hex;
+          }
+        } else if (decl.property === 'background-color' || decl.property === 'background') {
+          if (!resolved.includes('url(') && !resolved.includes('gradient')) {
+            const hex = colorToHex(resolved);
+            if (hex) {
+              bgColors.push({ hex, selector });
+              bgHex = hex;
+            }
+          }
+        } else if (decl.property === 'font-size') {
+          const px = parsePxValue(resolved);
+          if (px && px > 0) {
+            fontSizes.push({ px, selector });
+            fSize = px;
+          }
+        } else if (decl.property === 'font-weight') {
+          const token = resolved.split(/\s+/)[0] ?? '';
+          if (token) {
+            const w = resolveWeight(token);
+            fontWeights.push({ weight: w, selector });
+            fWeight = w;
+          }
+        } else if (decl.property === 'font-family') {
+          const family = resolved.split(',')[0].trim().replace(/["']/g, '');
+          if (
+            family &&
+            !['serif', 'sans-serif', 'monospace', 'cursive', 'system-ui', 'inherit'].includes(family.toLowerCase())
+          ) {
+            fontFamilies.push({ family, selector });
+          }
+        } else if (
+          /^(?:margin|padding|gap)(?:-(?:top|right|bottom|left|inline|block|inline-start|inline-end|block-start|block-end))?$/.test(
+            decl.property
+          )
+        ) {
+          const baseProp = decl.property.split('-')[0];
+          const vals = parseSpacingValues(resolved);
+          for (const px of vals) spacings.push({ px, property: baseProp, selector });
+        } else if (decl.property === 'border-radius') {
+          const vals = parseSpacingValues(resolved);
+          for (const px of vals) borderRadii.push({ px, selector });
+        }
+      }
 
-    // Font weight
-    const fwM = body.match(/font-weight\s*:\s*(\w+)/i);
-    if (fwM) { const w = resolveWeight(fwM[1]); fontWeights.push({ weight: w, selector }); fWeight = w; }
+      if (textHex) {
+        colorPairs.push({ text: textHex, bg: bgHex || '#ffffff', selector, fontSize: fSize, fontWeight: fWeight });
+      }
 
-    // Font family
-    const ffM = body.match(/font-family\s*:\s*([^;]+)/i);
-    if (ffM) {
-      const family = ffM[1].split(',')[0].trim().replace(/["']/g, '');
-      if (family && !['serif', 'sans-serif', 'monospace', 'cursive', 'system-ui', 'inherit'].includes(family.toLowerCase())) {
-        fontFamilies.push({ family, selector });
+      if (node.children.length > 0) {
+        visitNodes(node.children, selector, localVars);
       }
     }
+  };
 
-    // Spacing (margin, padding, gap)
-    for (const prop of ['margin', 'padding', 'gap']) {
-      const re = new RegExp(`${prop}(?:-(top|right|bottom|left))?\\s*:\\s*([^;]+)`, 'gi');
-      let sm: RegExpExecArray | null;
-      while ((sm = re.exec(body)) !== null) {
-        const vals = parseSpacingValues(sm[2]);
-        for (const px of vals) spacings.push({ px, property: prop, selector });
-      }
-    }
-
-    // Border radius
-    const brM = body.match(/border-radius\s*:\s*([^;]+)/i);
-    if (brM) {
-      const vals = parseSpacingValues(brM[1]);
-      for (const px of vals) borderRadii.push({ px, selector });
-    }
-
-    // Color pair
-    if (textHex) {
-      colorPairs.push({ text: textHex, bg: bgHex || '#ffffff', selector, fontSize: fSize, fontWeight: fWeight });
-    }
-  }
+  visitNodes(root.children, '', globalVars);
 
   return { textColors, bgColors, fontSizes, fontWeights, fontFamilies, spacings, borderRadii, colorPairs };
 }
@@ -525,5 +879,137 @@ export function auditRenderedCss(css: string): RenderedAuditReport {
     mode: 'rendered',
     ruleCount,
     selectorCount
+  };
+}
+
+export type ContrastFixSuggestion = {
+  selector: string;
+  originalHex: string;
+  fixedHex: string;
+  backgroundHex: string;
+  fontSize: number;
+  fontWeight: number;
+  originalLc: number;
+  fixedLc: number;
+  minLc: number;
+  direction: 'unchanged' | 'darker' | 'lighter';
+  achieved: boolean;
+  tokenName?: string;
+};
+
+export type AuditFixResult = {
+  css: string;
+  fixes: ContrastFixSuggestion[];
+  beforeReport: AuditReport;
+  afterReport: AuditReport;
+};
+
+function findRawColorInfo(
+  css: string
+): Map<string, { rawValue: string; tokenName?: string }> {
+  const cleaned = stripCssComments(css);
+  const root = parseBlockContent(cleaned);
+  const globalVars = new Map<string, string>();
+  collectRootVars(root.children, globalVars);
+  const bySelector = new Map<string, { rawValue: string; tokenName?: string }>();
+
+  const visit = (nodes: CssRuleNode[], parentSelector: string): void => {
+    for (const node of nodes) {
+      if (SKIPPED_AT_RULE_RE.test(node.prelude)) continue;
+      if (CONTAINER_AT_RULE_RE.test(node.prelude)) {
+        visit(node.children, parentSelector);
+        continue;
+      }
+      const selector = combineSelectors(parentSelector, node.prelude);
+      for (const decl of node.declarations) {
+        if (decl.property === 'color') {
+          const varMatch = decl.value.match(/^var\(\s*(--[a-zA-Z0-9_-]+)/);
+          const tokenName = varMatch && globalVars.has(varMatch[1]) ? varMatch[1] : undefined;
+          bySelector.set(selector, { rawValue: decl.value, tokenName });
+        }
+      }
+      if (node.children.length > 0) {
+        visit(node.children, selector);
+      }
+    }
+  };
+  visit(root.children, '');
+  return bySelector;
+}
+
+/** Suggests OKLCH-lightness-adjusted foreground colors for every failing APCA contrast pair in CSS. */
+export function suggestAuditFixes(css: string): ContrastFixSuggestion[] {
+  const extracted = extractCssValues(css);
+  const rawMap = findRawColorInfo(css);
+  const suggestions: ContrastFixSuggestion[] = [];
+
+  for (const pair of extracted.colorPairs) {
+    const contrast = apcaContrast(pair.text, pair.bg);
+    const check = apcaCheck(contrast.Lc, pair.fontSize, pair.fontWeight);
+    if (check.pass) continue;
+
+    const solved = solveApcaContrast(pair.text, pair.bg, check.minLc);
+    const rawInfo = rawMap.get(pair.selector);
+    suggestions.push({
+      selector: pair.selector,
+      originalHex: solved.originalHex,
+      fixedHex: solved.fixedHex,
+      backgroundHex: solved.backgroundHex,
+      fontSize: pair.fontSize,
+      fontWeight: pair.fontWeight,
+      originalLc: solved.originalLc,
+      fixedLc: solved.fixedLc,
+      minLc: check.minLc,
+      direction: solved.direction,
+      achieved: solved.achieved,
+      ...(rawInfo?.tokenName ? { tokenName: rawInfo.tokenName } : {})
+    });
+  }
+
+  return suggestions;
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** Applies OKLCH APCA contrast fixes directly to CSS declarations and :root custom properties. */
+export function applyAuditFixes(css: string): AuditFixResult {
+  const beforeReport = audit(css);
+  const fixes = suggestAuditFixes(css);
+  const rawMap = findRawColorInfo(css);
+  let repaired = css;
+  const updatedTokens = new Set<string>();
+
+  for (const fix of fixes) {
+    if (fix.originalHex === fix.fixedHex) continue;
+
+    if (fix.tokenName && !updatedTokens.has(fix.tokenName)) {
+      const tokenRe = new RegExp(`(${escapeRegExp(fix.tokenName)}\\s*:\\s*)([^;}\\n]+)`, 'i');
+      if (tokenRe.test(repaired)) {
+        repaired = repaired.replace(tokenRe, `$1${fix.fixedHex}`);
+        updatedTokens.add(fix.tokenName);
+        continue;
+      }
+    }
+
+    const rawInfo = rawMap.get(fix.selector);
+    if (rawInfo && !rawInfo.tokenName) {
+      const colorDeclRe = new RegExp(
+        `((?:^|[{;\\s])color\\s*:\\s*)${escapeRegExp(rawInfo.rawValue)}`,
+        'i'
+      );
+      if (colorDeclRe.test(repaired)) {
+        repaired = repaired.replace(colorDeclRe, `$1${fix.fixedHex}`);
+      }
+    }
+  }
+
+  const afterReport = audit(repaired);
+  return {
+    css: repaired,
+    fixes,
+    beforeReport,
+    afterReport
   };
 }

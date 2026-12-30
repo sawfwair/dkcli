@@ -70,5 +70,16 @@ describe('@dkcli/core palette', () => {
     expect(palette.seedHex).toMatch(/^#/);
     expect(palette.scores.apca).toBeGreaterThan(0.5);
     expect(palette.scores.distinctness).toBeGreaterThan(0.4);
+    expect(palette.scores.total).toBeGreaterThan(10);
+    expect(palette.scores.total).toBeLessThanOrEqual(150);
+  });
+
+  it('uses a consistent 0-100 total score scale across basic and advanced engines', () => {
+    const basic = optimizePalette('#295dff', { engine: 'basic', optimize: false });
+    const advanced = optimizePalette('#295dff', { engine: 'advanced', optimize: true });
+
+    expect(basic.scores.total).toBeGreaterThan(10);
+    expect(advanced.scores.total).toBeGreaterThan(10);
+    expect(Math.abs(advanced.scores.total - basic.scores.total)).toBeLessThan(35);
   });
 });

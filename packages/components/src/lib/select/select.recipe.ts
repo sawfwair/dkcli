@@ -1,7 +1,7 @@
-import type { CompiledComponentCase, CompiledComponentRecipe, ThemeContract } from '@dkcli/core';
+import type { CompiledComponentCase, CompiledComponentStyles, ThemeContract } from '@dkcli/core';
 
 import { createComponentRegistration, type ComponentRegistration } from '../contracts.js';
-import { getCompiledCase, serializeCompiledSlotStyles } from '../shared/recipe.js';
+import { getCompiledCase, getCompiledComponentStyles, getComponentCaseKeys, serializeCompiledSlotStyles } from '../shared/recipe.js';
 import { DEFAULT_COMPONENT_THEME } from '../shared/theme.js';
 import { selectSpec, type SelectSize } from './select.spec.js';
 
@@ -18,8 +18,15 @@ export function createSelectRegistration(theme: ThemeContract = DEFAULT_SELECT_T
   });
 }
 
+
+export function getSelectCompiledStyles(
+  theme: ThemeContract = DEFAULT_SELECT_THEME
+): CompiledComponentStyles {
+  return getCompiledComponentStyles(selectSpec, theme);
+}
+
 export function getSelectRecipeCase(
-  recipe: CompiledComponentRecipe,
+  recipe: Pick<CompiledComponentStyles, 'cases'>,
   axes: SelectCaseAxes
 ): CompiledComponentCase {
   return getCompiledCase(recipe, axes, 'Select');
@@ -29,4 +36,4 @@ export function serializeSelectSlotStyles(compiledCase: CompiledComponentCase): 
   return serializeCompiledSlotStyles(compiledCase);
 }
 
-export const SELECT_CASE_KEYS = Object.keys(createSelectRegistration(DEFAULT_SELECT_THEME).recipe.cases);
+export const SELECT_CASE_KEYS = getComponentCaseKeys(selectSpec);

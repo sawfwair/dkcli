@@ -75,7 +75,7 @@ export const DK_COMPONENT_THEME_PRESETS: readonly ComponentThemePreset[] = [
       ratio: 'major-third',
       mode: 'light',
       density: 'compact',
-      motion: 'smooth'
+      motion: 'expressive'
     }
   },
   {

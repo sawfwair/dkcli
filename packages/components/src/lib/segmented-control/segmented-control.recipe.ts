@@ -1,7 +1,7 @@
-import type { CompiledComponentCase, CompiledComponentRecipe, ThemeContract } from '@dkcli/core';
+import type { CompiledComponentCase, CompiledComponentStyles, ThemeContract } from '@dkcli/core';
 
 import { createComponentRegistration, type ComponentRegistration } from '../contracts.js';
-import { getCompiledCase, serializeCompiledSlotStyles } from '../shared/recipe.js';
+import { getCompiledCase, getCompiledComponentStyles, getComponentCaseKeys, serializeCompiledSlotStyles } from '../shared/recipe.js';
 import { DEFAULT_COMPONENT_THEME } from '../shared/theme.js';
 import { segmentedControlSpec, type SegmentedControlSize } from './segmented-control.spec.js';
 
@@ -20,8 +20,15 @@ export function createSegmentedControlRegistration(
   });
 }
 
+
+export function getSegmentedControlCompiledStyles(
+  theme: ThemeContract = DEFAULT_SEGMENTED_CONTROL_THEME
+): CompiledComponentStyles {
+  return getCompiledComponentStyles(segmentedControlSpec, theme);
+}
+
 export function getSegmentedControlRecipeCase(
-  recipe: CompiledComponentRecipe,
+  recipe: Pick<CompiledComponentStyles, 'cases'>,
   axes: SegmentedControlCaseAxes
 ): CompiledComponentCase {
   return getCompiledCase(recipe, axes, 'SegmentedControl');
@@ -33,6 +40,4 @@ export function serializeSegmentedControlSlotStyles(
   return serializeCompiledSlotStyles(compiledCase);
 }
 
-export const SEGMENTED_CONTROL_CASE_KEYS = Object.keys(
-  createSegmentedControlRegistration(DEFAULT_SEGMENTED_CONTROL_THEME).recipe.cases
-);
+export const SEGMENTED_CONTROL_CASE_KEYS = getComponentCaseKeys(segmentedControlSpec);

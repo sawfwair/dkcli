@@ -1,4 +1,4 @@
-<script context="module" lang="ts">
+<script module lang="ts">
   export type TreeViewItem = {
     id: string;
     label: string;
@@ -9,7 +9,8 @@
 </script>
 
 <script lang="ts">
-  import { createEventDispatcher, tick } from 'svelte';
+  import { createEventDispatcher, tick, untrack } from 'svelte';
+  import type { HTMLAttributes } from 'svelte/elements';
   import type { ThemeContract } from '@dkcli/core';
 
   import {
@@ -19,9 +20,10 @@
     type FlatHierarchyItem,
     type HierarchyItem
   } from '../internal/behavior/index.js';
+  import { getThemeContext, resolveComponentTheme } from '../shared/theme-context.js';
   import {
     DEFAULT_TREE_VIEW_THEME,
-    createTreeViewRegistration,
+    getTreeViewCompiledStyles,
     getTreeViewRecipeCase,
     serializeTreeViewSlotStyles
   } from './tree-view.recipe.js';
@@ -31,42 +33,59 @@
     expandedchange: { ids: string[] };
   }>();
 
-  export let items: TreeViewItem[] = [];
-  export let value: string | undefined = undefined;
-  export let expandedIds: string[] = [];
-  export let theme: ThemeContract = DEFAULT_TREE_VIEW_THEME;
-  export let onChange: ((detail: { value: string | undefined }) => void) | undefined = undefined;
-  export let onExpandedChange: ((detail: { ids: string[] }) => void) | undefined = undefined;
-
-  const defaultRegistration = createTreeViewRegistration(DEFAULT_TREE_VIEW_THEME);
-
-  let registration = defaultRegistration;
-  let compiledCase = getTreeViewRecipeCase(defaultRegistration.recipe);
-  let slotStyles = serializeTreeViewSlotStyles(compiledCase);
-  let internalValue = value;
-  let internalExpandedIds = [...expandedIds];
-  let previousValue = value;
-  let previousExpandedKey = expandedIds.join('|');
-  let itemRefs: HTMLButtonElement[] = [];
-  let focusedId = value;
-
-  $: registration =
-    theme.name === DEFAULT_TREE_VIEW_THEME.name ? defaultRegistration : createTreeViewRegistration(theme);
-  $: compiledCase = getTreeViewRecipeCase(registration.recipe);
-  $: slotStyles = serializeTreeViewSlotStyles(compiledCase);
-  $: if (value !== previousValue) {
-    internalValue = value;
-    previousValue = value;
-    focusedId = value;
+  interface Props extends Omit<HTMLAttributes<HTMLDivElement>, 'onchange'> {
+    items?: TreeViewItem[];
+    value?: string | undefined;
+    expandedIds?: string[];
+    theme?: ThemeContract;
+    onChange?: ((detail: { value: string | undefined }) => void) | undefined;
+    onExpandedChange?: ((detail: { ids: string[] }) => void) | undefined;
   }
-  $: nextExpandedKey = expandedIds.join('|');
-  $: if (nextExpandedKey !== previousExpandedKey) {
-    internalExpandedIds = [...expandedIds];
-    previousExpandedKey = nextExpandedKey;
-  }
-  $: visibleItems = flattenHierarchy(items as HierarchyItem[], internalExpandedIds, 0);
-  $: focusedIndex = visibleItems.findIndex((entry) => entry.id === focusedId && !entry.item.disabled);
-  $: tabStopIndex = focusedIndex >= 0 ? focusedIndex : visibleItems.findIndex((entry) => !entry.item.disabled);
+
+  let {
+    items = [],
+    value = $bindable(undefined),
+    expandedIds = $bindable([]),
+    theme = undefined,
+    onChange = undefined,
+    onExpandedChange = undefined,
+    class: className = '',
+    style = '',
+    ...restProps
+  }: Props = $props();
+
+  const inheritedTheme = getThemeContext();
+
+  let internalValue = $state<string | undefined>(untrack(() => value));
+  let internalExpandedIds = $state<string[]>(untrack(() => [...expandedIds]));
+  let previousValue = $state<string | undefined>(untrack(() => value));
+  let previousExpandedKey = $state(untrack(() => expandedIds.join('|')));
+  let itemRefs = $state<HTMLButtonElement[]>([]);
+  let focusedId = $state<string | undefined>(untrack(() => value));
+
+  const activeTheme = $derived(resolveComponentTheme(theme, inheritedTheme, DEFAULT_TREE_VIEW_THEME));
+  const styles = $derived(getTreeViewCompiledStyles(activeTheme));
+  const compiledCase = $derived(getTreeViewRecipeCase(styles));
+  const slotStyles = $derived(serializeTreeViewSlotStyles(compiledCase));
+  const nextExpandedKey = $derived(expandedIds.join('|'));
+
+  $effect.pre(() => {
+    if (value !== previousValue) {
+      internalValue = value;
+      previousValue = value;
+      focusedId = value;
+    }
+  });
+  $effect.pre(() => {
+    if (nextExpandedKey !== previousExpandedKey) {
+      internalExpandedIds = [...expandedIds];
+      previousExpandedKey = nextExpandedKey;
+    }
+  });
+
+  const visibleItems = $derived(flattenHierarchy(items as HierarchyItem[], internalExpandedIds, 0));
+  const focusedIndex = $derived(visibleItems.findIndex((entry) => entry.id === focusedId && !entry.item.disabled));
+  const tabStopIndex = $derived(focusedIndex >= 0 ? focusedIndex : visibleItems.findIndex((entry) => !entry.item.disabled));
 
   function emitExpanded(ids: string[]): void {
     internalExpandedIds = ids;
@@ -140,7 +159,13 @@
   }
 </script>
 
-<div class="tree-view" style={slotStyles.root} role="tree" aria-label="Tree view">
+<div
+  class={['tree-view', className].filter(Boolean).join(' ')}
+  style={[slotStyles.root, style].filter(Boolean).join(' ')}
+  role="tree"
+  aria-label="Tree view"
+  {...restProps}
+>
   {#each visibleItems as entry, index (entry.id)}
     <div
       class="tree-row"

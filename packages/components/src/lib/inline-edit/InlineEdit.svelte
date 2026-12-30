@@ -1,7 +1,7 @@
 <script lang="ts">
   import { createEventDispatcher, tick, untrack } from 'svelte';
-  import { run } from 'svelte/legacy';
   import type { ThemeContract } from '@dkcli/core';
+  import { getThemeContext, resolveComponentTheme } from '../shared/theme-context.js';
 
   import {
     beginInlineEdit,
@@ -12,7 +12,7 @@
   import { FieldFrame } from '../primitives/index.js';
   import {
     DEFAULT_INLINE_EDIT_THEME,
-    createInlineEditRegistration,
+    getInlineEditCompiledStyles,
     getInlineEditRecipeCase,
     serializeInlineEditSlotStyles
   } from './inline-edit.recipe.js';
@@ -48,13 +48,12 @@
     disabled = $bindable(false),
     multiline = $bindable(false),
     size = $bindable('md'),
-    theme = $bindable(DEFAULT_INLINE_EDIT_THEME),
+    theme = $bindable(undefined),
     onChange = $bindable(undefined),
     onCommit = $bindable(undefined),
     onCancel = $bindable(undefined)
   }: Props = $props();
-
-  const defaultRegistration = createInlineEditRegistration(DEFAULT_INLINE_EDIT_THEME);
+  const inheritedTheme = getThemeContext();
   const localId = `dk-inline-edit-${uid}`;
 
   const fieldId = localId;
@@ -64,14 +63,11 @@
   let displayEl: HTMLButtonElement | null = $state(null);
   let inputEl: HTMLInputElement | HTMLTextAreaElement | null = $state(null);
 
-  let registration = $derived(
-    theme.name === DEFAULT_INLINE_EDIT_THEME.name
-      ? defaultRegistration
-      : createInlineEditRegistration(theme)
-  );
-  let compiledCase = $derived(getInlineEditRecipeCase(registration.recipe, { size }));
+  const activeTheme = $derived(resolveComponentTheme(theme, inheritedTheme, DEFAULT_INLINE_EDIT_THEME));
+  const styles = $derived(getInlineEditCompiledStyles(activeTheme));
+  let compiledCase = $derived(getInlineEditRecipeCase(styles, { size }));
   let slotStyles = $derived(serializeInlineEditSlotStyles(compiledCase));
-  run(() => {
+  $effect.pre(() => {
     if (value !== previousValue) {
       editState = createInlineEditState(value);
       previousValue = value;

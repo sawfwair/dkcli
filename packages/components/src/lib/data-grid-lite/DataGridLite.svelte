@@ -1,4 +1,4 @@
-<script context="module" lang="ts">
+<script module lang="ts">
   export type DataGridLiteRow = { id: string } & Record<string, unknown>;
   export type DataGridLiteColumn = {
     key: string;
@@ -17,7 +17,8 @@
 </script>
 
 <script lang="ts">
-  import { createEventDispatcher, tick } from 'svelte';
+  import { createEventDispatcher, tick, untrack } from 'svelte';
+  import type { HTMLAttributes } from 'svelte/elements';
   import type { ThemeContract } from '@dkcli/core';
 
   import {
@@ -29,9 +30,10 @@
     toggleSortDirection,
     type TableSortDirection
   } from '../internal/behavior/index.js';
+  import { getThemeContext, resolveComponentTheme } from '../shared/theme-context.js';
   import {
     DEFAULT_DATA_GRID_LITE_THEME,
-    createDataGridLiteRegistration,
+    getDataGridLiteCompiledStyles,
     getDataGridLiteRecipeCase,
     serializeDataGridLiteSlotStyles
   } from './data-grid-lite.recipe.js';
@@ -43,96 +45,129 @@
     activecellchange: { activeCell: ActiveGridCell };
   }>();
 
-  export let columns: DataGridLiteColumn[] = [];
-  export let rows: DataGridLiteRow[] = [];
-  export let caption: string | undefined = undefined;
-  export let description: string | undefined = undefined;
-  export let size: DataGridLiteSize = 'md';
-  export let sortable = false;
-  export let selectable = false;
-  export let pinnedColumns = 0;
-  export let activeCell: ActiveGridCell | undefined = undefined;
-  export let sortBy: string | undefined = undefined;
-  export let sortDirection: TableSortDirection = 'asc';
-  export let selectedRowIds: string[] = [];
-  export let emptyTitle = 'No rows';
-  export let emptyDescription = '';
-  export let theme: ThemeContract = DEFAULT_DATA_GRID_LITE_THEME;
-  export let onSortChange:
-    | ((detail: { sortBy: string; sortDirection: TableSortDirection }) => void)
-    | undefined = undefined;
-  export let onSelectionChange: ((detail: { ids: string[] }) => void) | undefined = undefined;
-  export let onActiveCellChange: ((detail: { activeCell: ActiveGridCell }) => void) | undefined = undefined;
-
-  const defaultRegistration = createDataGridLiteRegistration(DEFAULT_DATA_GRID_LITE_THEME);
-
-  let registration = defaultRegistration;
-  let compiledCase = getDataGridLiteRecipeCase(defaultRegistration.recipe, { size });
-  let slotStyles = serializeDataGridLiteSlotStyles(compiledCase);
-  let internalSortBy = sortBy;
-  let internalSortDirection = sortDirection;
-  let internalSelectedRowIds = [...selectedRowIds];
-  let previousSelectedKey = selectedRowIds.join('|');
-  let previousSortKey = `${sortBy ?? ''}:${sortDirection}`;
-  let internalActiveCell = activeCell ?? { row: 0, col: selectable ? 1 : 0 };
-  let previousActiveKey = `${activeCell?.row ?? 0}:${activeCell?.col ?? 0}`;
-  let headerCheckbox: HTMLInputElement | null = null;
-  let cellRefs: HTMLTableCellElement[][] = [];
-  let sortableColumnKeys = new Set<string>();
-  let sortStateByColumn: Record<string, { ariaSort: 'ascending' | 'descending' | 'none'; indicator: string }> = {};
-
-  $: registration =
-    theme.name === DEFAULT_DATA_GRID_LITE_THEME.name
-      ? defaultRegistration
-      : createDataGridLiteRegistration(theme);
-  $: compiledCase = getDataGridLiteRecipeCase(registration.recipe, { size });
-  $: slotStyles = serializeDataGridLiteSlotStyles(compiledCase);
-  $: nextSortKey = `${sortBy ?? ''}:${sortDirection}`;
-  $: if (nextSortKey !== previousSortKey) {
-    internalSortBy = sortBy;
-    internalSortDirection = sortDirection;
-    previousSortKey = nextSortKey;
+  interface Props extends HTMLAttributes<HTMLDivElement> {
+    columns?: DataGridLiteColumn[];
+    rows?: DataGridLiteRow[];
+    caption?: string | undefined;
+    description?: string | undefined;
+    size?: DataGridLiteSize;
+    sortable?: boolean;
+    selectable?: boolean;
+    pinnedColumns?: number;
+    activeCell?: ActiveGridCell | undefined;
+    sortBy?: string | undefined;
+    sortDirection?: TableSortDirection;
+    selectedRowIds?: string[];
+    emptyTitle?: string;
+    emptyDescription?: string;
+    theme?: ThemeContract;
+    onSortChange?:
+      | ((detail: { sortBy: string; sortDirection: TableSortDirection }) => void)
+      | undefined;
+    onSelectionChange?: ((detail: { ids: string[] }) => void) | undefined;
+    onActiveCellChange?: ((detail: { activeCell: ActiveGridCell }) => void) | undefined;
   }
-  $: nextSelectedKey = selectedRowIds.join('|');
-  $: if (nextSelectedKey !== previousSelectedKey) {
-    internalSelectedRowIds = [...selectedRowIds];
-    previousSelectedKey = nextSelectedKey;
-  }
-  $: nextActiveKey = `${activeCell?.row ?? 0}:${activeCell?.col ?? 0}`;
-  $: if (nextActiveKey !== previousActiveKey) {
-    internalActiveCell = activeCell ?? { row: 0, col: selectable ? 1 : 0 };
-    previousActiveKey = nextActiveKey;
-  }
-  $: sortedRows =
-    internalSortBy
-      ? sortTableRows(rows, columns, internalSortBy, internalSortDirection)
-      : rows;
-  $: selectableRowIds = selectable ? sortedRows.map((row: DataGridLiteRow) => row.id) : [];
-  $: allSelected =
+
+  let {
+    columns = [],
+    rows = [],
+    caption = undefined,
+    description = undefined,
+    size = 'md',
+    sortable = false,
+    selectable = false,
+    pinnedColumns = 0,
+    activeCell = undefined,
+    sortBy = $bindable(undefined),
+    sortDirection = $bindable('asc'),
+    selectedRowIds = $bindable([]),
+    emptyTitle = 'No rows',
+    emptyDescription = '',
+    theme = undefined,
+    onSortChange = undefined,
+    onSelectionChange = undefined,
+    onActiveCellChange = undefined,
+    class: className = '',
+    style = '',
+    ...restProps
+  }: Props = $props();
+
+  const inheritedTheme = getThemeContext();
+
+  let internalSortBy = $state(untrack(() => sortBy));
+  let internalSortDirection = $state<TableSortDirection>(untrack(() => sortDirection));
+  let internalSelectedRowIds = $state<string[]>(untrack(() => [...selectedRowIds]));
+  let previousSelectedKey = $state(untrack(() => selectedRowIds.join('|')));
+  let previousSortKey = $state(untrack(() => `${sortBy ?? ''}:${sortDirection}`));
+  let internalActiveCell = $state<ActiveGridCell>(untrack(() => activeCell ?? { row: 0, col: selectable ? 1 : 0 }));
+  let previousActiveKey = $state(untrack(() => `${activeCell?.row ?? 0}:${activeCell?.col ?? 0}`));
+  let headerCheckbox: HTMLInputElement | null = $state(null);
+  const cellRefs: HTMLTableCellElement[][] = [];
+
+  const activeTheme = $derived(resolveComponentTheme(theme, inheritedTheme, DEFAULT_DATA_GRID_LITE_THEME));
+  const styles = $derived(getDataGridLiteCompiledStyles(activeTheme));
+  const compiledCase = $derived(getDataGridLiteRecipeCase(styles, { size }));
+  const slotStyles = $derived(serializeDataGridLiteSlotStyles(compiledCase));
+  const nextSortKey = $derived(`${sortBy ?? ''}:${sortDirection}`);
+  const nextSelectedKey = $derived(selectedRowIds.join('|'));
+  const nextActiveKey = $derived(`${activeCell?.row ?? 0}:${activeCell?.col ?? 0}`);
+
+  $effect.pre(() => {
+    if (nextSortKey !== previousSortKey) {
+      internalSortBy = sortBy;
+      internalSortDirection = sortDirection;
+      previousSortKey = nextSortKey;
+    }
+  });
+  $effect.pre(() => {
+    if (nextSelectedKey !== previousSelectedKey) {
+      internalSelectedRowIds = [...selectedRowIds];
+      previousSelectedKey = nextSelectedKey;
+    }
+  });
+  $effect.pre(() => {
+    if (nextActiveKey !== previousActiveKey) {
+      internalActiveCell = activeCell ?? { row: 0, col: selectable ? 1 : 0 };
+      previousActiveKey = nextActiveKey;
+    }
+  });
+
+  const sortedRows = $derived(
+    internalSortBy ? sortTableRows(rows, columns, internalSortBy, internalSortDirection) : rows
+  );
+  const selectableRowIds = $derived(selectable ? sortedRows.map((row: DataGridLiteRow) => row.id) : []);
+  const allSelected = $derived(
     selectableRowIds.length > 0 &&
-    selectableRowIds.every((rowId: string) => internalSelectedRowIds.includes(rowId));
-  $: partiallySelected =
-    selectableRowIds.some((rowId: string) => internalSelectedRowIds.includes(rowId)) && !allSelected;
-  $: sortableColumnKeys = new Set(
-    columns.filter((column) => column.sortable ?? sortable).map((column) => column.key)
+      selectableRowIds.every((rowId: string) => internalSelectedRowIds.includes(rowId))
   );
-  $: sortStateByColumn = Object.fromEntries(
-    columns.map((column) => {
-      const sortableColumn = sortableColumnKeys.has(column.key);
-      const active = sortableColumn && internalSortBy === column.key;
+  const partiallySelected = $derived(
+    selectableRowIds.some((rowId: string) => internalSelectedRowIds.includes(rowId)) && !allSelected
+  );
+  const sortableColumnKeys = $derived(
+    new Set(columns.filter((column) => column.sortable ?? sortable).map((column) => column.key))
+  );
+  const sortStateByColumn = $derived<Record<string, { ariaSort: 'ascending' | 'descending' | 'none'; indicator: string }>>(
+    Object.fromEntries(
+      columns.map((column) => {
+        const sortableColumn = sortableColumnKeys.has(column.key);
+        const active = sortableColumn && internalSortBy === column.key;
 
-      return [
-        column.key,
-        {
-          ariaSort: !active ? 'none' : internalSortDirection === 'asc' ? 'ascending' : 'descending',
-          indicator: !active ? '↕' : internalSortDirection === 'asc' ? '↑' : '↓'
-        }
-      ];
-    })
+        return [
+          column.key,
+          {
+            ariaSort: !active ? 'none' : internalSortDirection === 'asc' ? 'ascending' : 'descending',
+            indicator: !active ? '↕' : internalSortDirection === 'asc' ? '↑' : '↓'
+          }
+        ];
+      })
+    )
   );
-  $: if (headerCheckbox) {
-    headerCheckbox.indeterminate = partiallySelected;
-  }
+
+  $effect.pre(() => {
+    if (headerCheckbox) {
+      headerCheckbox.indeterminate = partiallySelected;
+    }
+  });
 
   function updateSort(column: DataGridLiteColumn): void {
     if (!sortableColumnKeys.has(column.key)) {
@@ -149,6 +184,7 @@
     internalSortDirection = next.sortDirection;
     sortBy = next.sortBy;
     sortDirection = next.sortDirection;
+    previousSortKey = `${next.sortBy}:${next.sortDirection}`;
     onSortChange?.(next);
     dispatch('sortchange', next);
   }
@@ -156,6 +192,7 @@
   function updateSelection(ids: string[]): void {
     internalSelectedRowIds = ids;
     selectedRowIds = ids;
+    previousSelectedKey = ids.join('|');
     onSelectionChange?.({ ids });
     dispatch('selectionchange', { ids });
   }
@@ -224,7 +261,12 @@
   }
 </script>
 
-<div class="dk-grid" style={slotStyles.root} data-size={size}>
+<div
+  class={['dk-grid', className].filter(Boolean).join(' ')}
+  style={[slotStyles.root, style].filter(Boolean).join(' ')}
+  data-size={size}
+  {...restProps}
+>
   {#if caption || description}
     <div class="grid-copy">
       {#if caption}

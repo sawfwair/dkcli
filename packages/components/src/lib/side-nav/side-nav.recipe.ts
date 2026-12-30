@@ -1,7 +1,7 @@
-import type { CompiledComponentCase, CompiledComponentRecipe, ThemeContract } from '@dkcli/core';
+import type { CompiledComponentCase, CompiledComponentStyles, ThemeContract } from '@dkcli/core';
 
 import { createComponentRegistration, type ComponentRegistration } from '../contracts.js';
-import { getCompiledCase, serializeCompiledSlotStyles } from '../shared/recipe.js';
+import { getCompiledCase, getCompiledComponentStyles, getComponentCaseKeys, serializeCompiledSlotStyles } from '../shared/recipe.js';
 import { DEFAULT_COMPONENT_THEME } from '../shared/theme.js';
 import { sideNavSpec } from './side-nav.spec.js';
 
@@ -18,8 +18,15 @@ export function createSideNavRegistration(
   });
 }
 
+
+export function getSideNavCompiledStyles(
+  theme: ThemeContract = DEFAULT_SIDE_NAV_THEME
+): CompiledComponentStyles {
+  return getCompiledComponentStyles(sideNavSpec, theme);
+}
+
 export function getSideNavRecipeCase(
-  recipe: CompiledComponentRecipe,
+  recipe: Pick<CompiledComponentStyles, 'cases'>,
   axes: SideNavCaseAxes = {}
 ): CompiledComponentCase {
   return getCompiledCase(recipe, axes, 'SideNav');
@@ -29,4 +36,4 @@ export function serializeSideNavSlotStyles(compiledCase: CompiledComponentCase):
   return serializeCompiledSlotStyles(compiledCase);
 }
 
-export const SIDE_NAV_CASE_KEYS = Object.keys(createSideNavRegistration(DEFAULT_SIDE_NAV_THEME).recipe.cases);
+export const SIDE_NAV_CASE_KEYS = getComponentCaseKeys(sideNavSpec);

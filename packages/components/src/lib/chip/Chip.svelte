@@ -1,10 +1,12 @@
 <script lang="ts">
-  import { createEventDispatcher } from 'svelte';
+  import { createEventDispatcher, untrack } from 'svelte';
+  import type { HTMLAttributes } from 'svelte/elements';
   import type { ThemeContract } from '@dkcli/core';
 
+  import { getThemeContext, resolveComponentTheme } from '../shared/theme-context.js';
   import {
     DEFAULT_CHIP_THEME,
-    createChipRegistration,
+    getChipCompiledStyles,
     getChipRecipeCase,
     serializeChipSlotStyles
   } from './chip.recipe.js';
@@ -12,31 +14,48 @@
 
   const dispatch = createEventDispatcher<{ change: { selected: boolean }; dismiss: void }>();
 
-  export let label = 'Chip';
-  export let tone: ChipTone = 'neutral';
-  export let size: ChipSize = 'md';
-  export let selected = false;
-  export let dismissible = false;
-  export let disabled = false;
-  export let theme: ThemeContract = DEFAULT_CHIP_THEME;
-  export let onChange: ((detail: { selected: boolean }) => void) | undefined = undefined;
-  export let onDismiss: (() => void) | undefined = undefined;
-
-  const defaultRegistration = createChipRegistration(DEFAULT_CHIP_THEME);
-
-  let registration = defaultRegistration;
-  let internalSelected = selected;
-  let previousSelected = selected;
-  let compiledCase = getChipRecipeCase(defaultRegistration.recipe, { tone, size });
-  let slotStyles = serializeChipSlotStyles(compiledCase);
-
-  $: registration = theme.name === DEFAULT_CHIP_THEME.name ? defaultRegistration : createChipRegistration(theme);
-  $: if (selected !== previousSelected) {
-    internalSelected = selected;
-    previousSelected = selected;
+  interface Props extends Omit<HTMLAttributes<HTMLDivElement>, 'onchange'> {
+    label?: string;
+    tone?: ChipTone;
+    size?: ChipSize;
+    selected?: boolean;
+    dismissible?: boolean;
+    disabled?: boolean;
+    theme?: ThemeContract;
+    onChange?: ((detail: { selected: boolean }) => void) | undefined;
+    onDismiss?: (() => void) | undefined;
   }
-  $: compiledCase = getChipRecipeCase(registration.recipe, { tone, size });
-  $: slotStyles = serializeChipSlotStyles(compiledCase);
+
+  let {
+    label = 'Chip',
+    tone = 'neutral',
+    size = 'md',
+    selected = $bindable(false),
+    dismissible = false,
+    disabled = false,
+    theme = undefined,
+    onChange = undefined,
+    onDismiss = undefined,
+    class: className = '',
+    style = '',
+    ...restProps
+  }: Props = $props();
+
+  const inheritedTheme = getThemeContext();
+  let internalSelected = $state(untrack(() => selected));
+  let previousSelected = $state(untrack(() => selected));
+
+  const activeTheme = $derived(resolveComponentTheme(theme, inheritedTheme, DEFAULT_CHIP_THEME));
+  const styles = $derived(getChipCompiledStyles(activeTheme));
+  const compiledCase = $derived(getChipRecipeCase(styles, { tone, size }));
+  const slotStyles = $derived(serializeChipSlotStyles(compiledCase));
+
+  $effect.pre(() => {
+    if (selected !== previousSelected) {
+      internalSelected = selected;
+      previousSelected = selected;
+    }
+  });
 
   function toggle(): void {
     if (disabled) {
@@ -44,6 +63,7 @@
     }
     internalSelected = !internalSelected;
     selected = internalSelected;
+    previousSelected = internalSelected;
     onChange?.({ selected: internalSelected });
     dispatch('change', { selected: internalSelected });
   }
@@ -54,7 +74,12 @@
   }
 </script>
 
-<div class="dk-chip" style={slotStyles.root} data-selected={internalSelected}>
+<div
+  class={['dk-chip', className].filter(Boolean).join(' ')}
+  style={[slotStyles.root, style].filter(Boolean).join(' ')}
+  data-selected={internalSelected}
+  {...restProps}
+>
   <button
     class="chip-button"
     type="button"
@@ -66,6 +91,7 @@
   >
     {#if $$slots.leading}
       <span class="chip-leading" style={slotStyles.leading}>
+        <!-- svelte-ignore slot_element_deprecated (Preserve the legacy named-slot API.) -->
         <slot name="leading" />
       </span>
     {/if}
@@ -79,7 +105,7 @@
       style={slotStyles.dismiss}
       aria-label={`Dismiss ${label}`}
       onclick={dismiss}
-      disabled={disabled}
+      {disabled}
     >
       ×
     </button>

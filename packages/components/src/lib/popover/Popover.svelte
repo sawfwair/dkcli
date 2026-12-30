@@ -1,11 +1,12 @@
 <script lang="ts">
-  import { createEventDispatcher, tick } from 'svelte';
+  import { createEventDispatcher, tick, untrack } from 'svelte';
   import type { ThemeContract } from '@dkcli/core';
 
   import { computeAnchoredPosition, getFocusableElements, isEventOutside, trapFocus, type Placement } from '../internal/behavior/index.js';
+  import { getThemeContext, resolveComponentTheme } from '../shared/theme-context.js';
   import {
     DEFAULT_POPOVER_THEME,
-    createPopoverRegistration,
+    getPopoverCompiledStyles,
     getPopoverRecipeCase,
     serializePopoverSlotStyles
   } from './popover.recipe.js';
@@ -13,38 +14,56 @@
 
   const dispatch = createEventDispatcher<{ openchange: { open: boolean } }>();
 
-  export let open = false;
-  export let placement: Placement = 'bottom';
-  export let offset = 12;
-  export let closeOnEscape = true;
-  export let closeOnOutsidePress = true;
-  export let size: PopoverSize = 'md';
-  export let theme: ThemeContract = DEFAULT_POPOVER_THEME;
-  export let onOpenChange: ((detail: { open: boolean }) => void) | undefined = undefined;
-
-  const defaultRegistration = createPopoverRegistration(DEFAULT_POPOVER_THEME);
-
-  let registration = defaultRegistration;
-  let internalOpen = open;
-  let previousOpen = open;
-  let triggerEl: HTMLElement | null = null;
-  let surfaceEl: HTMLElement | null = null;
-  let viewportInlineSize = '100vw';
-  let position = { left: 0, top: 0, placement };
-  let compiledCase = getPopoverRecipeCase(defaultRegistration.recipe, { size });
-  let slotStyles = serializePopoverSlotStyles(compiledCase);
-
-  $: registration =
-    theme.name === DEFAULT_POPOVER_THEME.name ? defaultRegistration : createPopoverRegistration(theme);
-  $: if (open !== previousOpen) {
-    internalOpen = open;
-    previousOpen = open;
+  interface Props {
+    open?: boolean;
+    placement?: Placement;
+    offset?: number;
+    closeOnEscape?: boolean;
+    closeOnOutsidePress?: boolean;
+    size?: PopoverSize;
+    theme?: ThemeContract;
+    onOpenChange?: ((detail: { open: boolean }) => void) | undefined;
+    class?: string;
   }
-  $: compiledCase = getPopoverRecipeCase(registration.recipe, { size });
-  $: slotStyles = serializePopoverSlotStyles(compiledCase);
-  $: if (internalOpen) {
-    void syncPosition();
-  }
+
+  let {
+    open = $bindable(false),
+    placement = 'bottom',
+    offset = 12,
+    closeOnEscape = true,
+    closeOnOutsidePress = true,
+    size = 'md',
+    theme = undefined,
+    onOpenChange = undefined,
+    class: className = ''
+  }: Props = $props();
+
+  const inheritedTheme = getThemeContext();
+
+  let internalOpen = $state(untrack(() => open));
+  let previousOpen = $state(untrack(() => open));
+  let triggerEl: HTMLElement | null = $state(null);
+  let surfaceEl: HTMLElement | null = $state(null);
+  let viewportInlineSize = $state('100vw');
+  let position = $state({ left: 0, top: 0, placement: untrack(() => placement) });
+
+  const activeTheme = $derived(resolveComponentTheme(theme, inheritedTheme, DEFAULT_POPOVER_THEME));
+  const styles = $derived(getPopoverCompiledStyles(activeTheme));
+  const compiledCase = $derived(getPopoverRecipeCase(styles, { size }));
+  const slotStyles = $derived(serializePopoverSlotStyles(compiledCase));
+
+  $effect.pre(() => {
+    if (open !== previousOpen) {
+      internalOpen = open;
+      previousOpen = open;
+    }
+  });
+
+  $effect.pre(() => {
+    if (internalOpen) {
+      void syncPosition();
+    }
+  });
 
   async function syncPosition(): Promise<void> {
     await tick();
@@ -114,13 +133,14 @@
 <button
   bind:this={triggerEl}
   type="button"
-  class="popover-trigger"
+  class={['popover-trigger', className].filter(Boolean).join(' ')}
   aria-haspopup="dialog"
   aria-expanded={internalOpen ? 'true' : 'false'}
   onclick={() => {
     setOpen(!internalOpen);
   }}
 >
+  <!-- svelte-ignore slot_element_deprecated (Preserve the legacy named-slot API.) -->
   <slot name="trigger">Open popover</slot>
 </button>
 
@@ -133,6 +153,7 @@
     role="dialog"
   >
     <div class="popover-content" style={slotStyles.content}>
+      <!-- svelte-ignore slot_element_deprecated (Preserve the legacy slot API.) -->
       <slot />
     </div>
   </section>

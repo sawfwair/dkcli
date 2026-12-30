@@ -1,7 +1,7 @@
-import type { CompiledComponentCase, CompiledComponentRecipe, ThemeContract } from '@dkcli/core';
+import type { CompiledComponentCase, CompiledComponentStyles, ThemeContract } from '@dkcli/core';
 
 import { createComponentRegistration, type ComponentRegistration } from '../contracts.js';
-import { getCompiledCase, serializeCompiledSlotStyles } from '../shared/recipe.js';
+import { getCompiledCase, getCompiledComponentStyles, getComponentCaseKeys, serializeCompiledSlotStyles } from '../shared/recipe.js';
 import { DEFAULT_COMPONENT_THEME } from '../shared/theme.js';
 import { tooltipSpec } from './tooltip.spec.js';
 
@@ -18,8 +18,15 @@ export function createTooltipRegistration(
   });
 }
 
+
+export function getTooltipCompiledStyles(
+  theme: ThemeContract = DEFAULT_TOOLTIP_THEME
+): CompiledComponentStyles {
+  return getCompiledComponentStyles(tooltipSpec, theme);
+}
+
 export function getTooltipRecipeCase(
-  recipe: CompiledComponentRecipe,
+  recipe: Pick<CompiledComponentStyles, 'cases'>,
   axes: TooltipCaseAxes = {}
 ): CompiledComponentCase {
   return getCompiledCase(recipe, axes, 'Tooltip');
@@ -29,4 +36,4 @@ export function serializeTooltipSlotStyles(compiledCase: CompiledComponentCase):
   return serializeCompiledSlotStyles(compiledCase);
 }
 
-export const TOOLTIP_CASE_KEYS = Object.keys(createTooltipRegistration(DEFAULT_TOOLTIP_THEME).recipe.cases);
+export const TOOLTIP_CASE_KEYS = getComponentCaseKeys(tooltipSpec);

@@ -1,35 +1,50 @@
 <script lang="ts">
+  import type { HTMLAttributes } from 'svelte/elements';
   import type { ThemeContract } from '@dkcli/core';
 
+  import { getThemeContext, resolveComponentTheme } from '../shared/theme-context.js';
   import {
     DEFAULT_PROGRESS_THEME,
-    createProgressRegistration,
+    getProgressCompiledStyles,
     getProgressRecipeCase,
     serializeProgressSlotStyles
   } from './progress.recipe.js';
   import type { ProgressSize, ProgressTone } from './progress.spec.js';
 
-  export let value = 0;
-  export let label = 'Progress';
-  export let showValue = true;
-  export let tone: ProgressTone = 'brand';
-  export let size: ProgressSize = 'md';
-  export let theme: ThemeContract = DEFAULT_PROGRESS_THEME;
+  interface Props extends HTMLAttributes<HTMLDivElement> {
+    value?: number;
+    label?: string;
+    showValue?: boolean;
+    tone?: ProgressTone;
+    size?: ProgressSize;
+    theme?: ThemeContract;
+  }
 
-  const defaultRegistration = createProgressRegistration(DEFAULT_PROGRESS_THEME);
+  let {
+    value = 0,
+    label = 'Progress',
+    showValue = true,
+    tone = 'brand',
+    size = 'md',
+    theme = undefined,
+    class: className = '',
+    style = '',
+    ...restProps
+  }: Props = $props();
 
-  let registration = defaultRegistration;
-  let compiledCase = getProgressRecipeCase(defaultRegistration.recipe, { tone, size });
-  let slotStyles = serializeProgressSlotStyles(compiledCase);
-
-  $: registration =
-    theme.name === DEFAULT_PROGRESS_THEME.name ? defaultRegistration : createProgressRegistration(theme);
-  $: compiledCase = getProgressRecipeCase(registration.recipe, { tone, size });
-  $: slotStyles = serializeProgressSlotStyles(compiledCase);
-  $: clampedValue = Math.max(0, Math.min(100, value));
+  const inheritedTheme = getThemeContext();
+  const activeTheme = $derived(resolveComponentTheme(theme, inheritedTheme, DEFAULT_PROGRESS_THEME));
+  const styles = $derived(getProgressCompiledStyles(activeTheme));
+  const compiledCase = $derived(getProgressRecipeCase(styles, { tone, size }));
+  const slotStyles = $derived(serializeProgressSlotStyles(compiledCase));
+  const clampedValue = $derived(Math.max(0, Math.min(100, value)));
 </script>
 
-<div class="dk-progress" style={slotStyles.root}>
+<div
+  class={['dk-progress', className].filter(Boolean).join(' ')}
+  style={[slotStyles.root, style].filter(Boolean).join(' ')}
+  {...restProps}
+>
   <div class="progress-header" style={slotStyles.header}>
     <span class="progress-label" style={slotStyles.label}>{label}</span>
     {#if showValue}

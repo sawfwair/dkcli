@@ -1,7 +1,7 @@
-import type { CompiledComponentCase, CompiledComponentRecipe, ThemeContract } from '@dkcli/core';
+import type { CompiledComponentCase, CompiledComponentStyles, ThemeContract } from '@dkcli/core';
 
 import { createComponentRegistration, type ComponentRegistration } from '../contracts.js';
-import { getCompiledCase, serializeCompiledSlotStyles } from '../shared/recipe.js';
+import { getCompiledCase, getCompiledComponentStyles, getComponentCaseKeys, serializeCompiledSlotStyles } from '../shared/recipe.js';
 import { DEFAULT_COMPONENT_THEME } from '../shared/theme.js';
 import { commandPaletteSpec } from './command-palette.spec.js';
 
@@ -18,8 +18,15 @@ export function createCommandPaletteRegistration(
   });
 }
 
+
+export function getCommandPaletteCompiledStyles(
+  theme: ThemeContract = DEFAULT_COMMAND_PALETTE_THEME
+): CompiledComponentStyles {
+  return getCompiledComponentStyles(commandPaletteSpec, theme);
+}
+
 export function getCommandPaletteRecipeCase(
-  recipe: CompiledComponentRecipe,
+  recipe: Pick<CompiledComponentStyles, 'cases'>,
   axes: CommandPaletteCaseAxes = {}
 ): CompiledComponentCase {
   return getCompiledCase(recipe, axes, 'CommandPalette');
@@ -31,6 +38,4 @@ export function serializeCommandPaletteSlotStyles(
   return serializeCompiledSlotStyles(compiledCase);
 }
 
-export const COMMAND_PALETTE_CASE_KEYS = Object.keys(
-  createCommandPaletteRegistration(DEFAULT_COMMAND_PALETTE_THEME).recipe.cases
-);
+export const COMMAND_PALETTE_CASE_KEYS = getComponentCaseKeys(commandPaletteSpec);

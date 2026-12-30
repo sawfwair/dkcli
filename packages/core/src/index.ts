@@ -18,6 +18,7 @@ export type {
   RecipeRule,
   SlotSpec,
   TargetProofSpec,
+  ThemeMotionPreset,
   ThemeSeed,
   TokenExpr
 } from './component-spec.ts';
@@ -25,8 +26,10 @@ export { createComponentSpec, enumerateComponentCases } from './component-spec.t
 export type {
   CompiledComponentCase,
   CompiledComponentRecipe,
+  CompiledComponentStyles,
   CompiledSlotRecipe,
   ComponentProofFixture,
+  EmitComponentCssOptions,
   ProofCoverage,
   ResolvedAnchoredSurfaceCheck,
   ResolvedContrastProof,
@@ -41,8 +44,11 @@ export type {
 export {
   buildComponentProofFixtures,
   compileComponentRecipe,
+  compileComponentStyles,
   compileProjectComponentFixtures,
   componentCaseKey,
+  emitComponentCss,
+  emitComponentsCss,
   resolveTokenExpr,
   serializeStateVarName
 } from './component-compiler.ts';

@@ -1,7 +1,7 @@
-import type { CompiledComponentCase, CompiledComponentRecipe, ThemeContract } from '@dkcli/core';
+import type { CompiledComponentCase, CompiledComponentStyles, ThemeContract } from '@dkcli/core';
 
 import { createComponentRegistration, type ComponentRegistration } from '../contracts.js';
-import { getCompiledCase, serializeCompiledSlotStyles } from '../shared/recipe.js';
+import { getCompiledCase, getCompiledComponentStyles, getComponentCaseKeys, serializeCompiledSlotStyles } from '../shared/recipe.js';
 import { DEFAULT_COMPONENT_THEME } from '../shared/theme.js';
 import { radioGroupSpec, type RadioGroupOrientation, type RadioGroupSize } from './radio-group.spec.js';
 
@@ -21,8 +21,15 @@ export function createRadioGroupRegistration(
   });
 }
 
+
+export function getRadioGroupCompiledStyles(
+  theme: ThemeContract = DEFAULT_RADIO_GROUP_THEME
+): CompiledComponentStyles {
+  return getCompiledComponentStyles(radioGroupSpec, theme);
+}
+
 export function getRadioGroupRecipeCase(
-  recipe: CompiledComponentRecipe,
+  recipe: Pick<CompiledComponentStyles, 'cases'>,
   axes: RadioGroupCaseAxes
 ): CompiledComponentCase {
   return getCompiledCase(recipe, axes, 'RadioGroup');
@@ -32,6 +39,4 @@ export function serializeRadioGroupSlotStyles(compiledCase: CompiledComponentCas
   return serializeCompiledSlotStyles(compiledCase);
 }
 
-export const RADIO_GROUP_CASE_KEYS = Object.keys(
-  createRadioGroupRegistration(DEFAULT_RADIO_GROUP_THEME).recipe.cases
-);
+export const RADIO_GROUP_CASE_KEYS = getComponentCaseKeys(radioGroupSpec);

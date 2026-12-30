@@ -1,7 +1,7 @@
-import type { CompiledComponentCase, CompiledComponentRecipe, ThemeContract } from '@dkcli/core';
+import type { CompiledComponentCase, CompiledComponentStyles, ThemeContract } from '@dkcli/core';
 
 import { createComponentRegistration, type ComponentRegistration } from '../contracts.js';
-import { getCompiledCase, serializeCompiledSlotStyles } from '../shared/recipe.js';
+import { getCompiledCase, getCompiledComponentStyles, getComponentCaseKeys, serializeCompiledSlotStyles } from '../shared/recipe.js';
 import { DEFAULT_COMPONENT_THEME } from '../shared/theme.js';
 import { chipSpec, type ChipSize, type ChipTone } from './chip.spec.js';
 
@@ -19,8 +19,15 @@ export function createChipRegistration(theme: ThemeContract = DEFAULT_CHIP_THEME
   });
 }
 
+
+export function getChipCompiledStyles(
+  theme: ThemeContract = DEFAULT_CHIP_THEME
+): CompiledComponentStyles {
+  return getCompiledComponentStyles(chipSpec, theme);
+}
+
 export function getChipRecipeCase(
-  recipe: CompiledComponentRecipe,
+  recipe: Pick<CompiledComponentStyles, 'cases'>,
   axes: ChipCaseAxes
 ): CompiledComponentCase {
   return getCompiledCase(recipe, axes, 'Chip');
@@ -30,4 +37,4 @@ export function serializeChipSlotStyles(compiledCase: CompiledComponentCase): Re
   return serializeCompiledSlotStyles(compiledCase);
 }
 
-export const CHIP_CASE_KEYS = Object.keys(createChipRegistration(DEFAULT_CHIP_THEME).recipe.cases);
+export const CHIP_CASE_KEYS = getComponentCaseKeys(chipSpec);

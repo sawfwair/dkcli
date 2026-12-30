@@ -234,6 +234,143 @@ export function autoContrastAPCA(bgHex: string): string {
   return Math.abs(whiteResult.Lc) >= Math.abs(blackResult.Lc) ? '#ffffff' : '#0a0a0a';
 }
 
+export type ApcaSolveOptions = {
+  gamut?: Gamut;
+  preferDirection?: 'closest' | 'darker' | 'lighter';
+};
+
+export type ApcaSolveResult = {
+  originalHex: string;
+  fixedHex: string;
+  backgroundHex: string;
+  originalLc: number;
+  fixedLc: number;
+  targetMinLc: number;
+  deltaL: number;
+  direction: 'unchanged' | 'darker' | 'lighter';
+  changed: boolean;
+  achieved: boolean;
+};
+
+/** Binary-searches OKLCH lightness preserving hue and chroma to find the closest foreground meeting targetMinLc. */
+export function solveApcaContrast(
+  fgInput: string,
+  bgInput: string,
+  targetMinLc: number,
+  options: ApcaSolveOptions = {}
+): ApcaSolveResult {
+  const gamut = options.gamut ?? 'srgb';
+  const preferDirection = options.preferDirection ?? 'closest';
+  const fgParsed = parseCssColor(fgInput, gamut);
+  const bgParsed = parseCssColor(bgInput, gamut);
+  const originalHex = fgParsed.hex.toLowerCase();
+  const backgroundHex = bgParsed.hex.toLowerCase();
+  const initial = apcaContrast(originalHex, backgroundHex);
+
+  if (initial.abs >= targetMinLc) {
+    return {
+      originalHex,
+      fixedHex: originalHex,
+      backgroundHex,
+      originalLc: initial.abs,
+      fixedLc: initial.abs,
+      targetMinLc,
+      deltaL: 0,
+      direction: 'unchanged',
+      changed: false,
+      achieved: true
+    };
+  }
+
+  const [l0, c0, h0Raw] = fgParsed.oklch;
+  const h0 = Number.isFinite(h0Raw) ? h0Raw : 0;
+
+  const evalL = (l: number): { hex: string; abs: number } => {
+    const color = makeColor(l, c0, h0, gamut);
+    return { hex: color.hex.toLowerCase(), abs: apcaContrast(color.hex, backgroundHex).abs };
+  };
+
+  // Search darker: [0, l0] — look for highest L <= l0 meeting targetMinLc
+  let darkerCandidate: { l: number; hex: string; abs: number } | null = null;
+  const darkest = evalL(0);
+  if (darkest.abs >= targetMinLc) {
+    let lo = 0;
+    let hi = l0;
+    let best = { l: 0, hex: darkest.hex, abs: darkest.abs };
+    for (let step = 0; step < 24; step += 1) {
+      const mid = (lo + hi) / 2;
+      const sample = evalL(mid);
+      if (sample.abs >= targetMinLc) {
+        best = { l: mid, hex: sample.hex, abs: sample.abs };
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    darkerCandidate = best;
+  }
+
+  // Search lighter: [l0, 1] — look for lowest L >= l0 meeting targetMinLc
+  let lighterCandidate: { l: number; hex: string; abs: number } | null = null;
+  const lightest = evalL(1);
+  if (lightest.abs >= targetMinLc) {
+    let lo = l0;
+    let hi = 1;
+    let best = { l: 1, hex: lightest.hex, abs: lightest.abs };
+    for (let step = 0; step < 24; step += 1) {
+      const mid = (lo + hi) / 2;
+      const sample = evalL(mid);
+      if (sample.abs >= targetMinLc) {
+        best = { l: mid, hex: sample.hex, abs: sample.abs };
+        hi = mid;
+      } else {
+        lo = mid;
+      }
+    }
+    lighterCandidate = best;
+  }
+
+  let chosen: { l: number; hex: string; abs: number; direction: 'darker' | 'lighter'; achieved: boolean };
+
+  if (darkerCandidate && lighterCandidate) {
+    if (preferDirection === 'darker') {
+      chosen = { ...darkerCandidate, direction: 'darker', achieved: true };
+    } else if (preferDirection === 'lighter') {
+      chosen = { ...lighterCandidate, direction: 'lighter', achieved: true };
+    } else {
+      const darkDist = Math.abs(l0 - darkerCandidate.l);
+      const lightDist = Math.abs(lighterCandidate.l - l0);
+      chosen =
+        darkDist <= lightDist
+          ? { ...darkerCandidate, direction: 'darker', achieved: true }
+          : { ...lighterCandidate, direction: 'lighter', achieved: true };
+    }
+  } else if (darkerCandidate) {
+    chosen = { ...darkerCandidate, direction: 'darker', achieved: true };
+  } else if (lighterCandidate) {
+    chosen = { ...lighterCandidate, direction: 'lighter', achieved: true };
+  } else {
+    // Target unreachable on this background; choose highest-contrast extreme
+    chosen =
+      darkest.abs >= lightest.abs
+        ? { l: 0, hex: darkest.hex, abs: darkest.abs, direction: 'darker', achieved: false }
+        : { l: 1, hex: lightest.hex, abs: lightest.abs, direction: 'lighter', achieved: false };
+  }
+
+  return {
+    originalHex,
+    fixedHex: chosen.hex,
+    backgroundHex,
+    originalLc: initial.abs,
+    fixedLc: chosen.abs,
+    targetMinLc,
+    deltaL: round(chosen.l - l0, 4),
+    direction: chosen.direction,
+    changed: chosen.hex !== originalHex,
+    achieved: chosen.achieved
+  };
+}
+
 export function fmtOklch(L: number, C: number, H: number): string {
   return `oklch(${round(L, 3)} ${round(C, 4)} ${Math.round(H)})`;
 }
@@ -243,9 +380,10 @@ export function makeColor(L: number, C: number, H: number, gamut: Gamut = 'srgb'
   const css =
     gamut === 'srgb'
       ? oklchToHex(cl, cc, ch)
-      : new Color('oklch', [cl, cc, ch]).toGamut({ space: gamutSpace(gamut), method: 'css' }).toString({
-          format: 'color'
-        });
+      : new Color('oklch', [cl, cc, ch])
+          .toGamut({ space: gamutSpace(gamut), method: 'css' })
+          .to(gamutSpace(gamut))
+          .toString({ format: 'color' });
   return {
     oklch: fmtOklch(cl, cc, ch),
     hex: oklchToHex(cl, cc, ch),

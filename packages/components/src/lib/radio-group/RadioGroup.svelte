@@ -8,13 +8,13 @@
 </script>
 
 <script lang="ts">
-  import { run } from 'svelte/legacy';
   import { createEventDispatcher, untrack } from 'svelte';
   import type { ThemeContract } from '@dkcli/core';
+  import { getThemeContext, resolveComponentTheme } from '../shared/theme-context.js';
 
   import {
     DEFAULT_RADIO_GROUP_THEME,
-    createRadioGroupRegistration,
+    getRadioGroupCompiledStyles,
     getRadioGroupRecipeCase,
     serializeRadioGroupSlotStyles
   } from './radio-group.recipe.js';
@@ -51,20 +51,20 @@
     disabled = $bindable(false),
     name = $bindable(localId),
     size = $bindable('md'),
-    theme = $bindable(DEFAULT_RADIO_GROUP_THEME),
+    theme = $bindable(undefined),
     onChange = $bindable(undefined)
   }: Props = $props();
+  const inheritedTheme = getThemeContext();
 
-  const defaultRegistration = createRadioGroupRegistration(DEFAULT_RADIO_GROUP_THEME);
+  let currentValue = $state(untrack(() => value ?? items.find((item) => !item.disabled)?.value));
 
-  let currentValue = $state(untrack(() => value));
-
-  let registration = $derived(theme.name === DEFAULT_RADIO_GROUP_THEME.name ? defaultRegistration : createRadioGroupRegistration(theme));
-  run(() => {
+  const activeTheme = $derived(resolveComponentTheme(theme, inheritedTheme, DEFAULT_RADIO_GROUP_THEME));
+  const styles = $derived(getRadioGroupCompiledStyles(activeTheme));
+  $effect.pre(() => {
     currentValue = value ?? currentValue ?? items.find((item) => !item.disabled)?.value;
   });
   let invalid = $derived(Boolean(error));
-  let compiledCase = $derived(getRadioGroupRecipeCase(registration.recipe, { size, orientation }));
+  let compiledCase = $derived(getRadioGroupRecipeCase(styles, { size, orientation }));
   let slotStyles = $derived(serializeRadioGroupSlotStyles(compiledCase));
   let describedBy = $derived(error ? `${localId}-error` : description ? `${localId}-description` : undefined);
 

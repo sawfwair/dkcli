@@ -1,4 +1,4 @@
-<script context="module" lang="ts">
+<script module lang="ts">
   export type BreadcrumbItem = {
     label: string;
     href?: string;
@@ -7,37 +7,50 @@
 </script>
 
 <script lang="ts">
+  import type { HTMLAttributes } from 'svelte/elements';
   import type { ThemeContract } from '@dkcli/core';
 
+  import { getThemeContext, resolveComponentTheme } from '../shared/theme-context.js';
   import {
     DEFAULT_BREADCRUMBS_THEME,
-    createBreadcrumbsRegistration,
+    getBreadcrumbsCompiledStyles,
     getBreadcrumbsRecipeCase,
     serializeBreadcrumbsSlotStyles
   } from './breadcrumbs.recipe.js';
   import { sanitizeHref } from '../shared/url.js';
   import type { BreadcrumbsSize } from './breadcrumbs.spec.js';
 
-  export let items: BreadcrumbItem[] = [];
-  export let size: BreadcrumbsSize = 'md';
-  export let theme: ThemeContract = DEFAULT_BREADCRUMBS_THEME;
+  interface Props extends HTMLAttributes<HTMLElement> {
+    items?: BreadcrumbItem[];
+    size?: BreadcrumbsSize;
+    theme?: ThemeContract;
+  }
 
-  const defaultRegistration = createBreadcrumbsRegistration(DEFAULT_BREADCRUMBS_THEME);
+  let {
+    items = [],
+    size = 'md',
+    theme = undefined,
+    class: className = '',
+    style = '',
+    ...restProps
+  }: Props = $props();
 
-  let registration = defaultRegistration;
-  let compiledCase = getBreadcrumbsRecipeCase(defaultRegistration.recipe, { size });
-  let slotStyles = serializeBreadcrumbsSlotStyles(compiledCase);
+  const inheritedTheme = getThemeContext();
+  const activeTheme = $derived(resolveComponentTheme(theme, inheritedTheme, DEFAULT_BREADCRUMBS_THEME));
+  const styles = $derived(getBreadcrumbsCompiledStyles(activeTheme));
+  const compiledCase = $derived(getBreadcrumbsRecipeCase(styles, { size }));
+  const slotStyles = $derived(serializeBreadcrumbsSlotStyles(compiledCase));
 
-  $: registration =
-    theme.name === DEFAULT_BREADCRUMBS_THEME.name ? defaultRegistration : createBreadcrumbsRegistration(theme);
-  $: compiledCase = getBreadcrumbsRecipeCase(registration.recipe, { size });
-  $: slotStyles = serializeBreadcrumbsSlotStyles(compiledCase);
-
-  $: currentIndex = items.findIndex((item) => item.current);
-  $: resolvedCurrentIndex = currentIndex === -1 ? Math.max(items.length - 1, 0) : currentIndex;
+  const currentIndex = $derived(items.findIndex((item) => item.current));
+  const resolvedCurrentIndex = $derived(currentIndex === -1 ? Math.max(items.length - 1, 0) : currentIndex);
 </script>
 
-<nav class="dk-breadcrumbs" style={slotStyles.root} aria-label="Breadcrumb">
+<nav
+  class={['dk-breadcrumbs', className].filter(Boolean).join(' ')}
+  style={[slotStyles.root, style].filter(Boolean).join(' ')}
+  aria-label="Breadcrumb"
+  {...restProps}
+>
   <ol>
     {#each items as item, index (item.label + index)}
       {@const current = index === resolvedCurrentIndex}

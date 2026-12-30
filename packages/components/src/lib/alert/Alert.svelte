@@ -1,10 +1,12 @@
 <script lang="ts">
   import { createEventDispatcher } from 'svelte';
+  import type { HTMLAttributes } from 'svelte/elements';
   import type { ThemeContract } from '@dkcli/core';
 
+  import { getThemeContext, resolveComponentTheme } from '../shared/theme-context.js';
   import {
     DEFAULT_ALERT_THEME,
-    createAlertRegistration,
+    getAlertCompiledStyles,
     getAlertRecipeCase,
     serializeAlertSlotStyles
   } from './alert.recipe.js';
@@ -12,26 +14,35 @@
 
   const dispatch = createEventDispatcher<{ dismiss: void }>();
 
-  export let tone: AlertTone = 'neutral';
-  export let title: string | undefined = undefined;
-  export let description: string | undefined = undefined;
-  export let dismissible = false;
-  export let theme: ThemeContract = DEFAULT_ALERT_THEME;
-  export let onDismiss: (() => void) | undefined = undefined;
-
-  const defaultRegistration = createAlertRegistration(DEFAULT_ALERT_THEME);
-
-  let registration = defaultRegistration;
-  let dismissed = false;
-  let compiledCase = getAlertRecipeCase(defaultRegistration.recipe, { tone });
-  let slotStyles = serializeAlertSlotStyles(compiledCase);
-
-  $: registration = theme.name === DEFAULT_ALERT_THEME.name ? defaultRegistration : createAlertRegistration(theme);
-  $: compiledCase = getAlertRecipeCase(registration.recipe, { tone });
-  $: slotStyles = serializeAlertSlotStyles(compiledCase);
-  $: if (!dismissible) {
-    dismissed = false;
+  interface Props extends HTMLAttributes<HTMLDivElement> {
+    tone?: AlertTone;
+    title?: string | undefined;
+    description?: string | undefined;
+    dismissible?: boolean;
+    theme?: ThemeContract;
+    onDismiss?: (() => void) | undefined;
   }
+
+  let {
+    tone = 'neutral',
+    title = undefined,
+    description = undefined,
+    dismissible = false,
+    theme = undefined,
+    onDismiss = undefined,
+    class: className = '',
+    style = '',
+    ...restProps
+  }: Props = $props();
+
+  const inheritedTheme = getThemeContext();
+  let dismissed = $state(false);
+
+  const activeTheme = $derived(resolveComponentTheme(theme, inheritedTheme, DEFAULT_ALERT_THEME));
+  const styles = $derived(getAlertCompiledStyles(activeTheme));
+  const compiledCase = $derived(getAlertRecipeCase(styles, { tone }));
+  const slotStyles = $derived(serializeAlertSlotStyles(compiledCase));
+  const isDismissed = $derived(dismissible && dismissed);
 
   function handleDismiss(): void {
     dismissed = true;
@@ -40,10 +51,17 @@
   }
 </script>
 
-{#if !dismissed}
-  <div class="dk-alert" style={slotStyles.root} data-tone={tone} role="status">
+{#if !isDismissed}
+  <div
+    class={['dk-alert', className].filter(Boolean).join(' ')}
+    style={[slotStyles.root, style].filter(Boolean).join(' ')}
+    data-tone={tone}
+    role="status"
+    {...restProps}
+  >
     {#if $$slots.icon}
       <div class="alert-icon" style={slotStyles.icon}>
+        <!-- svelte-ignore slot_element_deprecated (Preserve the legacy named-slot API.) -->
         <slot name="icon" />
       </div>
     {/if}
@@ -59,6 +77,7 @@
 
       {#if $$slots.actions}
         <div class="alert-actions" style={slotStyles.actions}>
+          <!-- svelte-ignore slot_element_deprecated (Preserve the legacy named-slot API.) -->
           <slot name="actions" />
         </div>
       {/if}

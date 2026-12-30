@@ -2,9 +2,10 @@
   import { createBubbler } from 'svelte/legacy';
   import type { ThemeContract } from '@dkcli/core';
 
+  import { getThemeContext, resolveComponentTheme } from '../shared/theme-context.js';
   import {
     DEFAULT_BUTTON_THEME,
-    createButtonRegistration,
+    getButtonCompiledStyles,
     getButtonRecipeCase,
     serializeButtonSlotStyles
   } from './button.recipe.js';
@@ -15,52 +16,48 @@
     click: MouseEvent;
   }
 
-  export let variant: ButtonVariant = 'solid';
-  export let size: ButtonSize = 'md';
-  export let href: string | undefined = undefined;
-  export let as: 'button' | 'a' | undefined = undefined;
-  export let type: 'button' | 'submit' | 'reset' = 'button';
-  export let disabled = false;
-  export let loading = false;
-  export let iconOnly = false;
-  export let ariaLabel: string | undefined = undefined;
-  export let target: string | undefined = undefined;
-  export let rel: string | undefined = undefined;
-  export let theme: ThemeContract = DEFAULT_BUTTON_THEME;
-  export let onClick: ((event: MouseEvent) => void) | undefined = undefined;
-
-  const bubble = createBubbler();
-  const defaultRegistration = createButtonRegistration(DEFAULT_BUTTON_THEME);
-  let registration = defaultRegistration;
-  let elementTag: 'a' | 'button' = 'button';
-  let contentMode: ButtonContentMode = 'label';
-  let busy = false;
-  let anchorRel: string | undefined = undefined;
-  let safeHref: string | undefined = undefined;
-  let compiledCase = getButtonRecipeCase(defaultRegistration.recipe, {
-    variant,
-    size,
-    content: contentMode
-  });
-  let slotStyles = serializeButtonSlotStyles(compiledCase);
-
-  $: registration = theme.name === DEFAULT_BUTTON_THEME.name ? defaultRegistration : createButtonRegistration(theme);
-
-  $: if (iconOnly && !ariaLabel) {
-    throw new Error('Button with iconOnly=true requires ariaLabel.');
+  interface Props {
+    variant?: ButtonVariant;
+    size?: ButtonSize;
+    href?: string | undefined;
+    as?: 'button' | 'a' | undefined;
+    type?: 'button' | 'submit' | 'reset';
+    disabled?: boolean;
+    loading?: boolean;
+    iconOnly?: boolean;
+    ariaLabel?: string | undefined;
+    target?: string | undefined;
+    rel?: string | undefined;
+    theme?: ThemeContract;
+    onClick?: ((event: MouseEvent) => void) | undefined;
+    onclick?: ((event: MouseEvent) => void) | undefined;
+    class?: string;
+    style?: string;
+    [key: string]: unknown;
   }
 
-  $: safeHref = sanitizeHref(href);
-  $: elementTag = safeHref || as === 'a' ? 'a' : 'button';
-  $: contentMode = resolveContentMode(iconOnly, Boolean($$slots.leading), Boolean($$slots.trailing));
-  $: compiledCase = getButtonRecipeCase(registration.recipe, {
-    variant,
-    size,
-    content: contentMode
-  });
-  $: slotStyles = serializeButtonSlotStyles(compiledCase);
-  $: busy = disabled || loading;
-  $: anchorRel = target === '_blank' ? rel ?? 'noreferrer noopener' : rel;
+  let {
+    variant = 'solid',
+    size = 'md',
+    href = undefined,
+    as = undefined,
+    type = 'button',
+    disabled = false,
+    loading = false,
+    iconOnly = false,
+    ariaLabel = undefined,
+    target = undefined,
+    rel = undefined,
+    theme = undefined,
+    onClick = undefined,
+    onclick = undefined,
+    class: className = '',
+    style = '',
+    ...restProps
+  }: Props = $props();
+
+  const bubble = createBubbler();
+  const inheritedTheme = getThemeContext();
 
   function resolveContentMode(
     isIconOnly: boolean,
@@ -82,6 +79,24 @@
     return 'label';
   }
 
+  const activeTheme = $derived(resolveComponentTheme(theme, inheritedTheme, DEFAULT_BUTTON_THEME));
+  const safeHref = $derived(sanitizeHref(href));
+  const elementTag = $derived<'a' | 'button'>(safeHref || as === 'a' ? 'a' : 'button');
+  const contentMode = $derived(resolveContentMode(iconOnly, Boolean($$slots.leading), Boolean($$slots.trailing)));
+  const styles = $derived(getButtonCompiledStyles(activeTheme));
+  const compiledCase = $derived(getButtonRecipeCase(styles, { variant, size, content: contentMode }));
+  const slotStyles = $derived(serializeButtonSlotStyles(compiledCase));
+  const busy = $derived(disabled || loading);
+  const anchorRel = $derived(target === '_blank' ? rel ?? 'noreferrer noopener' : rel);
+  const rootClass = $derived(['dk-button', className].filter(Boolean).join(' '));
+  const rootStyle = $derived([slotStyles.root, style].filter(Boolean).join(' '));
+
+  $effect.pre(() => {
+    if (iconOnly && !ariaLabel) {
+      throw new Error('Button with iconOnly=true requires ariaLabel.');
+    }
+  });
+
   function handleClick(event: MouseEvent): void {
     if (busy) {
       event.preventDefault();
@@ -89,98 +104,64 @@
       return;
     }
     onClick?.(event);
+    onclick?.(event);
     bubble('click')(event);
   }
 </script>
 
-{#if elementTag === 'a'}
-  <a
-    class="dk-button"
-    style={slotStyles.root}
-    data-variant={variant}
-    data-size={size}
-    data-loading={loading}
-    data-disabled={busy}
-    aria-busy={loading ? 'true' : undefined}
-    aria-disabled={busy ? 'true' : undefined}
-    aria-label={iconOnly ? ariaLabel : undefined}
-    href={safeHref}
-    target={target}
-    rel={anchorRel}
-    tabindex={busy ? -1 : undefined}
-    onclick={handleClick}
-  >
-    {#if loading}
-      <span class="slot slot-spinner" class:has-fallback-spinner={!$$slots.spinner} style={slotStyles.spinner}>
-        <slot name="spinner">
-          <span class="spinner-fallback" aria-hidden="true"></span>
-        </slot>
-      </span>
-    {:else if iconOnly}
-      <span class="slot slot-icon" style={slotStyles.icon}>
-        <slot name="icon"></slot>
-      </span>
-    {:else if $$slots.leading}
-      <span class="slot slot-leading" style={slotStyles.leading}>
-        <slot name="leading"></slot>
+<svelte:element
+  this={elementTag}
+  class={rootClass}
+  style={rootStyle}
+  data-variant={variant}
+  data-size={size}
+  data-loading={loading}
+  data-disabled={busy}
+  aria-busy={loading ? 'true' : undefined}
+  aria-disabled={elementTag === 'a' && busy ? 'true' : undefined}
+  aria-label={iconOnly ? ariaLabel : undefined}
+  href={elementTag === 'a' ? safeHref : undefined}
+  target={elementTag === 'a' ? target : undefined}
+  rel={elementTag === 'a' ? anchorRel : undefined}
+  tabindex={elementTag === 'a' && busy ? -1 : undefined}
+  type={elementTag === 'button' ? type : undefined}
+  disabled={elementTag === 'button' ? busy : undefined}
+  onclick={handleClick}
+  {...restProps}
+>
+  {#if loading}
+    <span class="slot slot-spinner" class:has-fallback-spinner={!$$slots.spinner} style={slotStyles.spinner}>
+      <!-- svelte-ignore slot_element_deprecated (Preserve the legacy named-slot API.) -->
+      <slot name="spinner">
+        <span class="spinner-fallback" aria-hidden="true"></span>
+      </slot>
+    </span>
+  {:else if iconOnly}
+    <span class="slot slot-icon" style={slotStyles.icon}>
+      <!-- svelte-ignore slot_element_deprecated (Preserve the legacy named-slot API.) -->
+      <slot name="icon"></slot>
+    </span>
+  {:else if $$slots.leading}
+    <span class="slot slot-leading" style={slotStyles.leading}>
+      <!-- svelte-ignore slot_element_deprecated (Preserve the legacy named-slot API.) -->
+      <slot name="leading"></slot>
+    </span>
+  {/if}
+
+  {#if !iconOnly}
+    <span class="label" style={slotStyles.label}>
+      <!-- svelte-ignore slot_element_deprecated (Preserve the legacy slot API.) -->
+      <slot></slot>
+    </span>
+
+    {#if $$slots.trailing}
+      <span class="slot slot-trailing" style={slotStyles.trailing}>
+        <!-- svelte-ignore slot_element_deprecated (Preserve the legacy named-slot API.) -->
+        <slot name="trailing"></slot>
       </span>
     {/if}
-
-    {#if !iconOnly}
-      <span class="label" style={slotStyles.label}>
-        <slot></slot>
-      </span>
-
-      {#if $$slots.trailing}
-        <span class="slot slot-trailing" style={slotStyles.trailing}>
-          <slot name="trailing"></slot>
-        </span>
-      {/if}
-    {/if}
-  </a>
-{:else}
-  <button
-    class="dk-button"
-    style={slotStyles.root}
-    data-variant={variant}
-    data-size={size}
-    data-loading={loading}
-    data-disabled={busy}
-    aria-busy={loading ? 'true' : undefined}
-    aria-label={iconOnly ? ariaLabel : undefined}
-    type={type}
-    disabled={busy}
-    onclick={handleClick}
-  >
-    {#if loading}
-      <span class="slot slot-spinner" class:has-fallback-spinner={!$$slots.spinner} style={slotStyles.spinner}>
-        <slot name="spinner">
-          <span class="spinner-fallback" aria-hidden="true"></span>
-        </slot>
-      </span>
-    {:else if iconOnly}
-      <span class="slot slot-icon" style={slotStyles.icon}>
-        <slot name="icon"></slot>
-      </span>
-    {:else if $$slots.leading}
-      <span class="slot slot-leading" style={slotStyles.leading}>
-        <slot name="leading"></slot>
-      </span>
-    {/if}
-
-    {#if !iconOnly}
-      <span class="label" style={slotStyles.label}>
-        <slot></slot>
-      </span>
-
-      {#if $$slots.trailing}
-        <span class="slot slot-trailing" style={slotStyles.trailing}>
-          <slot name="trailing"></slot>
-        </span>
-      {/if}
-    {/if}
-  </button>
-{/if}
+  {/if}
+</svelte:element>
 
 <style>
   .dk-button {

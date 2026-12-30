@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { run } from 'svelte/legacy';
   import { createEventDispatcher, onDestroy, tick, untrack } from 'svelte';
   import type { ThemeContract } from '@dkcli/core';
+  import { getThemeContext, resolveComponentTheme } from '../shared/theme-context.js';
 
   import {
     computeAnchoredPosition,
@@ -11,7 +11,7 @@
   } from '../internal/behavior/index.js';
   import {
     DEFAULT_TOOLTIP_THEME,
-    createTooltipRegistration,
+    getTooltipCompiledStyles,
     getTooltipRecipeCase,
     serializeTooltipSlotStyles
   } from './tooltip.recipe.js';
@@ -36,11 +36,10 @@
     placement = $bindable('top'),
     delayMs = $bindable(300),
     disabled = $bindable(false),
-    theme = $bindable(DEFAULT_TOOLTIP_THEME),
+    theme = $bindable(undefined),
     onOpenChange = $bindable(undefined)
   }: Props = $props();
-
-  const defaultRegistration = createTooltipRegistration(DEFAULT_TOOLTIP_THEME);
+  const inheritedTheme = getThemeContext();
   const tooltipId = `dk-tooltip-${uid}`;
 
   let internalOpen = $state(untrack(() => open));
@@ -178,21 +177,22 @@
     }
   }
 
-  let registration = $derived(theme.name === DEFAULT_TOOLTIP_THEME.name ? defaultRegistration : createTooltipRegistration(theme));
-  run(() => {
+  const activeTheme = $derived(resolveComponentTheme(theme, inheritedTheme, DEFAULT_TOOLTIP_THEME));
+  const styles = $derived(getTooltipCompiledStyles(activeTheme));
+  $effect.pre(() => {
     if (open !== previousOpen) {
       internalOpen = open && !disabled;
       previousOpen = open;
     }
   });
-  let compiledCase = $derived(getTooltipRecipeCase(registration.recipe));
+  let compiledCase = $derived(getTooltipRecipeCase(styles));
   let slotStyles = $derived(serializeTooltipSlotStyles(compiledCase));
-  run(() => {
+  $effect.pre(() => {
     if (internalOpen) {
       void syncPosition();
     }
   });
-  run(() => {
+  $effect.pre(() => {
     syncTriggerDescription();
   });
   $effect(() => {

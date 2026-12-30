@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { run } from 'svelte/legacy';
   import { createEventDispatcher, tick, untrack } from 'svelte';
   import type { ThemeContract } from '@dkcli/core';
+  import { getThemeContext, resolveComponentTheme } from '../shared/theme-context.js';
 
   import { getFocusableElements, trapFocus } from '../internal/behavior/index.js';
   import {
     DEFAULT_DIALOG_THEME,
-    createDialogRegistration,
+    getDialogCompiledStyles,
     getDialogRecipeCase,
     serializeDialogSlotStyles
   } from './dialog.recipe.js';
@@ -34,11 +34,10 @@
     description = $bindable(undefined),
     closeOnEscape = $bindable(true),
     closeOnOutsidePress = $bindable(true),
-    theme = $bindable(DEFAULT_DIALOG_THEME),
+    theme = $bindable(undefined),
     onOpenChange = $bindable(undefined)
   }: Props = $props();
-
-  const defaultRegistration = createDialogRegistration(DEFAULT_DIALOG_THEME);
+  const inheritedTheme = getThemeContext();
   const localId = `dk-dialog-${uid}`;
 
   let internalOpen = $state(untrack(() => open));
@@ -92,8 +91,9 @@
       setOpen(false);
     }
   }
-  let registration = $derived(theme.name === DEFAULT_DIALOG_THEME.name ? defaultRegistration : createDialogRegistration(theme));
-  run(() => {
+  const activeTheme = $derived(resolveComponentTheme(theme, inheritedTheme, DEFAULT_DIALOG_THEME));
+  const styles = $derived(getDialogCompiledStyles(activeTheme));
+  $effect.pre(() => {
     if (open !== previousOpen) {
       const restoreFocus = !open && Boolean(surfaceEl?.contains(document.activeElement));
       internalOpen = open;
@@ -101,9 +101,9 @@
       if (restoreFocus) void returnFocus();
     }
   });
-  let compiledCase = $derived(getDialogRecipeCase(registration.recipe, { size }));
+  let compiledCase = $derived(getDialogRecipeCase(styles, { size }));
   let slotStyles = $derived(serializeDialogSlotStyles(compiledCase));
-  run(() => {
+  $effect.pre(() => {
     if (internalOpen) {
       void focusSurface();
     }

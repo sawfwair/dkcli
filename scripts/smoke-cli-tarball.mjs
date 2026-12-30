@@ -20,44 +20,17 @@ function run(command, args, cwd) {
   return result.stdout;
 }
 
-function expectedLayoutFailures(slug, themeId) {
-  switch (slug) {
-    case 'accordion': return [{ name: 'accordion-md-open', caseKey: 'size=md', width: 320 }];
-    case 'breadcrumbs': return [{ name: 'breadcrumbs-md', caseKey: 'size=md', width: 220 }];
-    case 'button': return [
-      ...(themeId === 'linen' ? [] : [{
-        name: 'solid-sizes (content=label|size=lg|variant=solid)', caseKey: 'content=label|size=lg|variant=solid', width: 180
-      }]),
-      { name: 'link-anchor', caseKey: 'content=label|size=md|variant=link', width: 180 }
-    ];
-    case 'badge': return themeId === 'sage' ? [] : ['soft', 'solid', 'outline'].map((emphasis) => ({
-      name: `success-${emphasis}`, caseKey: `emphasis=${emphasis}|size=md|tone=success`, width: 120
-    }));
-    case 'checkbox': return ['cobalt', 'ember'].includes(themeId)
-      ? ['default', 'checked', 'indeterminate'].flatMap((state) => ['sm', 'md', 'lg'].map((size) => ({
-        name: `${state} (size=${size})`, caseKey: `size=${size}`, width: 240
-      }))) : [];
-    case 'text-field': return themeId === 'linen' ? [] : [{ name: 'sizes (size=lg)', caseKey: 'size=lg', width: 240 }];
-    default: return [];
-  }
-}
-
 function assertMathematicalBaseline(report) {
   assert.deepEqual(report.evidence, { kind: 'mathematical', rendered: 'not-collected' });
   assert.deepEqual(report.summary, {
-    componentCount: 38, themeCount: 4, runCount: 152, passedRuns: 132,
-    fixtureCount: 720, failedFixtureCount: 45, pass: false
+    componentCount: 38, themeCount: 4, runCount: 152, passedRuns: 152,
+    fixtureCount: 720, failedFixtureCount: 0, pass: true
   });
   assert.equal(report.runs.length, 152);
-  assert.equal(report.runs.filter((run) => !run.pass).length, 20);
+  assert.equal(report.runs.filter((run) => !run.pass).length, 0);
   for (const run of report.runs) {
-    const expected = expectedLayoutFailures(run.slug, run.themeId).map((failure) => ({
-      fixtureName: `${run.themeName} / ${run.name} / ${failure.name}`,
-      caseKey: failure.caseKey,
-      reasons: [`layout overflow at ${failure.width}px`]
-    }));
-    assert.deepEqual(run.failures, expected, `${run.themeName} / ${run.name} must preserve its exact mathematical verdicts`);
-    assert.equal(run.pass, expected.length === 0);
+    assert.deepEqual(run.failures, [], `${run.themeName} / ${run.name} must pass all mathematical fixtures`);
+    assert.equal(run.pass, true);
   }
 }
 
@@ -85,7 +58,7 @@ try {
   const verify = JSON.parse(dk(['components', 'verify', '--all', '--json']));
   assert.equal(verify.mode, 'verify');
   assertMathematicalBaseline(verify);
-  const strictVerify = JSON.parse(dk(['components', 'verify', '--all', '--json', '--strict'], 1));
+  const strictVerify = JSON.parse(dk(['components', 'verify', '--all', '--json', '--strict']));
   assertMathematicalBaseline(strictVerify);
 
   const matrix = JSON.parse(dk(['components', 'matrix', '--all', '--json']));
@@ -96,7 +69,7 @@ try {
   assert.deepEqual(matrix.themes, verify.themes);
   assert.match(dk(['components', 'matrix', '--all']), /Summary: \d+\/\d+ runs passed/);
 
-  const strictMatrix = JSON.parse(dk(['components', '--strict', 'matrix', '--all', '--json'], 1));
+  const strictMatrix = JSON.parse(dk(['components', '--strict', 'matrix', '--all', '--json']));
   assertMathematicalBaseline(strictMatrix);
 
   const selected = JSON.parse(dk(['components', 'verify', '--name', 'table', '--theme', 'ember', '--json', '--strict']));
@@ -115,10 +88,20 @@ try {
   assert.deepEqual(projectVerify.viewports, project.viewports);
   assert.deepEqual(projectVerify.evidence, { kind: 'mathematical', rendered: 'not-collected' });
   assert.match(projectVerify.projectIdentity, /^[a-f0-9]{64}$/);
-  assert.ok(projectVerify.summary.failedFixtureCount > 0, 'Authored project must keep its declared estimate failures');
-  const strictProject = JSON.parse(dk(['project', 'verify', '--input', projectPath, '--json', '--strict'], 1));
+  assert.equal(projectVerify.summary.failedFixtureCount, 0);
+  const strictProject = JSON.parse(dk(['project', 'verify', '--input', projectPath, '--json', '--strict']));
   assert.equal(strictProject.projectIdentity, projectVerify.projectIdentity);
   assert.deepEqual(strictProject.summary, projectVerify.summary);
+
+  // Smoke-test new workflow commands (init, build, check) from the standalone tarball
+  const initOut = JSON.parse(dk(['init', '--name', 'SmokeApp', '--seed', '#295dff', '--json']));
+  assert.equal(initOut.id, 'smokeapp');
+  const tailwindOut = dk(['build', '--tailwind', '--dark']);
+  assert.match(tailwindOut, /@theme \{/);
+  const dtcgOut = JSON.parse(dk(['build', '--dtcg']));
+  assert.equal(dtcgOut.color.$type, 'color');
+  const checkOut = JSON.parse(dk(['check', '--json', '--strict']));
+  assert.equal(checkOut.pass, true);
   const patchPath = join(consumerDir, 'radius.patch.json');
   writeFileSync(patchPath, JSON.stringify({ schemaVersion: 1, id: 'adjust-radius', title: 'Adjust control radius',
     projectIdentity: projectVerify.projectIdentity, changes: [{ family: 'radius', token: 'md', before: '8px', after: '10px' }] }));

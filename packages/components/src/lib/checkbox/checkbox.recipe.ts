@@ -1,7 +1,7 @@
-import type { CompiledComponentCase, CompiledComponentRecipe, ThemeContract } from '@dkcli/core';
+import type { CompiledComponentCase, CompiledComponentStyles, ThemeContract } from '@dkcli/core';
 
 import { createComponentRegistration, type ComponentRegistration } from '../contracts.js';
-import { getCompiledCase, serializeCompiledSlotStyles } from '../shared/recipe.js';
+import { getCompiledCase, getCompiledComponentStyles, getComponentCaseKeys, serializeCompiledSlotStyles } from '../shared/recipe.js';
 import { DEFAULT_COMPONENT_THEME } from '../shared/theme.js';
 import { checkboxSpec, type CheckboxSize } from './checkbox.spec.js';
 
@@ -20,8 +20,15 @@ export function createCheckboxRegistration(
   });
 }
 
+
+export function getCheckboxCompiledStyles(
+  theme: ThemeContract = DEFAULT_CHECKBOX_THEME
+): CompiledComponentStyles {
+  return getCompiledComponentStyles(checkboxSpec, theme);
+}
+
 export function getCheckboxRecipeCase(
-  recipe: CompiledComponentRecipe,
+  recipe: Pick<CompiledComponentStyles, 'cases'>,
   axes: CheckboxCaseAxes
 ): CompiledComponentCase {
   return getCompiledCase(recipe, axes, 'Checkbox');
@@ -31,4 +38,4 @@ export function serializeCheckboxSlotStyles(compiledCase: CompiledComponentCase)
   return serializeCompiledSlotStyles(compiledCase);
 }
 
-export const CHECKBOX_CASE_KEYS = Object.keys(createCheckboxRegistration(DEFAULT_CHECKBOX_THEME).recipe.cases);
+export const CHECKBOX_CASE_KEYS = getComponentCaseKeys(checkboxSpec);

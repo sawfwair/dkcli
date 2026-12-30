@@ -1,7 +1,7 @@
-import type { CompiledComponentCase, CompiledComponentRecipe, ThemeContract } from '@dkcli/core';
+import type { CompiledComponentCase, CompiledComponentStyles, ThemeContract } from '@dkcli/core';
 
 import { createComponentRegistration, type ComponentRegistration } from '../contracts.js';
-import { getCompiledCase, serializeCompiledSlotStyles } from '../shared/recipe.js';
+import { getCompiledCase, getCompiledComponentStyles, getComponentCaseKeys, serializeCompiledSlotStyles } from '../shared/recipe.js';
 import { DEFAULT_COMPONENT_THEME } from '../shared/theme.js';
 import { fileUploadSpec, type FileUploadSize } from './file-upload.spec.js';
 
@@ -20,8 +20,15 @@ export function createFileUploadRegistration(
   });
 }
 
+
+export function getFileUploadCompiledStyles(
+  theme: ThemeContract = DEFAULT_FILE_UPLOAD_THEME
+): CompiledComponentStyles {
+  return getCompiledComponentStyles(fileUploadSpec, theme);
+}
+
 export function getFileUploadRecipeCase(
-  recipe: CompiledComponentRecipe,
+  recipe: Pick<CompiledComponentStyles, 'cases'>,
   axes: FileUploadCaseAxes
 ): CompiledComponentCase {
   return getCompiledCase(recipe, axes, 'FileUpload');
@@ -31,6 +38,4 @@ export function serializeFileUploadSlotStyles(compiledCase: CompiledComponentCas
   return serializeCompiledSlotStyles(compiledCase);
 }
 
-export const FILE_UPLOAD_CASE_KEYS = Object.keys(
-  createFileUploadRegistration(DEFAULT_FILE_UPLOAD_THEME).recipe.cases
-);
+export const FILE_UPLOAD_CASE_KEYS = getComponentCaseKeys(fileUploadSpec);

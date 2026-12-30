@@ -1,4 +1,4 @@
-<script context="module" lang="ts">
+<script module lang="ts">
   export type DataChartSeries = {
     id: string;
     label: string;
@@ -8,6 +8,7 @@
 </script>
 
 <script lang="ts">
+  import type { HTMLAttributes } from 'svelte/elements';
   import type { ThemeContract } from '@dkcli/core';
 
   import {
@@ -17,9 +18,10 @@
     linePath,
     type ChartPoint
   } from '../internal/behavior/index.js';
+  import { getThemeContext, resolveComponentTheme } from '../shared/theme-context.js';
   import {
     DEFAULT_DATA_CHART_THEME,
-    createDataChartRegistration,
+    getDataChartCompiledStyles,
     getDataChartRecipeCase,
     serializeDataChartSlotStyles
   } from './data-chart.recipe.js';
@@ -33,50 +35,70 @@
     y: number;
   };
 
-  export let type: DataChartType = 'line';
-  export let series: DataChartSeries[] = [];
-  export let categories: string[] = [];
-  export let title = 'Chart';
-  export let description: string | undefined = undefined;
-  export let height = 280;
-  export let showLegend = true;
-  export let showGrid = true;
-  export let showTooltip = true;
-  export let valueFormat: ((value: number) => string) | undefined = undefined;
-  export let emptyTitle = 'No data';
-  export let emptyDescription = '';
-  export let theme: ThemeContract = DEFAULT_DATA_CHART_THEME;
+  interface Props extends HTMLAttributes<HTMLElement> {
+    type?: DataChartType;
+    series?: DataChartSeries[];
+    categories?: string[];
+    title?: string;
+    description?: string | undefined;
+    height?: number;
+    showLegend?: boolean;
+    showGrid?: boolean;
+    showTooltip?: boolean;
+    valueFormat?: ((value: number) => string) | undefined;
+    emptyTitle?: string;
+    emptyDescription?: string;
+    theme?: ThemeContract;
+  }
 
-  const defaultRegistration = createDataChartRegistration(DEFAULT_DATA_CHART_THEME);
+  let {
+    type = 'line',
+    series = [],
+    categories = [],
+    title = 'Chart',
+    description = undefined,
+    height = 280,
+    showLegend = true,
+    showGrid = true,
+    showTooltip = true,
+    valueFormat = undefined,
+    emptyTitle = 'No data',
+    emptyDescription = '',
+    theme = undefined,
+    class: className = '',
+    style = '',
+    ...restProps
+  }: Props = $props();
+
+  const inheritedTheme = getThemeContext();
   const width = 640;
   const padding = 40;
 
-  let registration = defaultRegistration;
-  let compiledCase = getDataChartRecipeCase(defaultRegistration.recipe, { type });
-  let slotStyles = serializeDataChartSlotStyles(compiledCase);
-  let tooltip: TooltipState | null = null;
+  let tooltip: TooltipState | null = $state(null);
 
-  $: registration =
-    theme.name === DEFAULT_DATA_CHART_THEME.name
-      ? defaultRegistration
-      : createDataChartRegistration(theme);
-  $: compiledCase = getDataChartRecipeCase(registration.recipe, { type });
-  $: slotStyles = serializeDataChartSlotStyles(compiledCase);
-  $: maxValue = chartMaxValue(series);
-  $: chartSeries = series.map((entry) => ({
-    ...entry,
-    tone: entry.tone ?? 'brand',
-    points: buildChartPoints({
-      values: entry.values,
-      width,
-      height,
-      padding,
-      max: maxValue
-    })
-  }));
-  $: barWidth = Math.max(
-    16,
-    ((width - padding * 2) / Math.max(1, categories.length)) / Math.max(1, series.length) - 6
+  const activeTheme = $derived(resolveComponentTheme(theme, inheritedTheme, DEFAULT_DATA_CHART_THEME));
+  const styles = $derived(getDataChartCompiledStyles(activeTheme));
+  const compiledCase = $derived(getDataChartRecipeCase(styles, { type }));
+  const slotStyles = $derived(serializeDataChartSlotStyles(compiledCase));
+  const maxValue = $derived(chartMaxValue(series));
+  const chartSeries = $derived(
+    series.map((entry) => ({
+      ...entry,
+      tone: entry.tone ?? 'brand',
+      points: buildChartPoints({
+        values: entry.values,
+        width,
+        height,
+        padding,
+        max: maxValue
+      })
+    }))
+  );
+  const barWidth = $derived(
+    Math.max(
+      16,
+      ((width - padding * 2) / Math.max(1, categories.length)) / Math.max(1, series.length) - 6
+    )
   );
 
   function toneVar(tone: DataChartSeries['tone']): string {
@@ -99,7 +121,11 @@
   }
 </script>
 
-<figure class="data-chart" style={slotStyles.root}>
+<figure
+  class={['data-chart', className].filter(Boolean).join(' ')}
+  style={[slotStyles.root, style].filter(Boolean).join(' ')}
+  {...restProps}
+>
   <figcaption class="chart-copy">
     <h3 class="chart-title" style={slotStyles.title}>{title}</h3>
     {#if description}

@@ -10,6 +10,7 @@
 <script lang="ts">
   import { createEventDispatcher, tick } from 'svelte';
   import type { ThemeContract } from '@dkcli/core';
+  import { getThemeContext, resolveComponentTheme } from '../shared/theme-context.js';
 
   import {
     computeAnchoredPosition,
@@ -23,7 +24,7 @@
   import { requiredSelection } from '../internal/behavior/required-selection.js';
   import {
     DEFAULT_COMBOBOX_THEME,
-    createComboboxRegistration,
+    getComboboxCompiledStyles,
     getComboboxRecipeCase,
     serializeComboboxSlotStyles
   } from './combobox.recipe.js';
@@ -57,17 +58,18 @@
     name = $bindable(),
     id = $bindable(),
     size = $bindable('md'),
-    theme = $bindable(DEFAULT_COMBOBOX_THEME),
+    theme = $bindable(undefined),
     onChange = $bindable()
   }: Props = $props();
 
   const uid = $props.id();
-  const defaultRegistration = createComboboxRegistration(DEFAULT_COMBOBOX_THEME);
+  const inheritedTheme = getThemeContext();
   const dispatch = createEventDispatcher<{ change: { value: string | undefined } }>();
   const fieldId = $derived(id ?? `dk-combobox-${uid}`);
-  const registration = $derived(theme.name === DEFAULT_COMBOBOX_THEME.name ? defaultRegistration : createComboboxRegistration(theme));
+  const activeTheme = $derived(resolveComponentTheme(theme, inheritedTheme, DEFAULT_COMBOBOX_THEME));
+  const styles = $derived(getComboboxCompiledStyles(activeTheme));
   const invalid = $derived(Boolean(error));
-  const compiledCase = $derived(getComboboxRecipeCase(registration.recipe, { size }));
+  const compiledCase = $derived(getComboboxRecipeCase(styles, { size }));
   const slotStyles = $derived(serializeComboboxSlotStyles(compiledCase));
   const selectedItem = $derived(findSelectedItem(items, value));
   const describedBy = $derived(error ? `${fieldId}-error` : description ? `${fieldId}-description` : undefined);

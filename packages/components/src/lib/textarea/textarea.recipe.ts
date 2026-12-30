@@ -1,7 +1,7 @@
-import type { CompiledComponentCase, CompiledComponentRecipe, ThemeContract } from '@dkcli/core';
+import type { CompiledComponentCase, CompiledComponentStyles, ThemeContract } from '@dkcli/core';
 
 import { createComponentRegistration, type ComponentRegistration } from '../contracts.js';
-import { getCompiledCase, serializeCompiledSlotStyles } from '../shared/recipe.js';
+import { getCompiledCase, getCompiledComponentStyles, getComponentCaseKeys, serializeCompiledSlotStyles } from '../shared/recipe.js';
 import { DEFAULT_COMPONENT_THEME } from '../shared/theme.js';
 import { textareaSpec, type TextareaSize } from './textarea.spec.js';
 
@@ -20,8 +20,15 @@ export function createTextareaRegistration(
   });
 }
 
+
+export function getTextareaCompiledStyles(
+  theme: ThemeContract = DEFAULT_TEXTAREA_THEME
+): CompiledComponentStyles {
+  return getCompiledComponentStyles(textareaSpec, theme);
+}
+
 export function getTextareaRecipeCase(
-  recipe: CompiledComponentRecipe,
+  recipe: Pick<CompiledComponentStyles, 'cases'>,
   axes: TextareaCaseAxes
 ): CompiledComponentCase {
   return getCompiledCase(recipe, axes, 'Textarea');
@@ -31,4 +38,4 @@ export function serializeTextareaSlotStyles(compiledCase: CompiledComponentCase)
   return serializeCompiledSlotStyles(compiledCase);
 }
 
-export const TEXTAREA_CASE_KEYS = Object.keys(createTextareaRegistration(DEFAULT_TEXTAREA_THEME).recipe.cases);
+export const TEXTAREA_CASE_KEYS = getComponentCaseKeys(textareaSpec);

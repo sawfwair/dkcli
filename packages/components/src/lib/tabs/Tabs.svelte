@@ -7,14 +7,14 @@
 </script>
 
 <script lang="ts">
-  import { run } from 'svelte/legacy';
   import { createEventDispatcher, tick, untrack } from 'svelte';
   import type { ThemeContract } from '@dkcli/core';
+  import { getThemeContext, resolveComponentTheme } from '../shared/theme-context.js';
 
   import { firstEnabledIndex, moveRovingIndex } from '../internal/behavior/index.js';
   import {
     DEFAULT_TABS_THEME,
-    createTabsRegistration,
+    getTabsCompiledStyles,
     getTabsRecipeCase,
     serializeTabsSlotStyles
   } from './tabs.recipe.js';
@@ -38,28 +38,34 @@
     activation = $bindable('automatic'),
     size = $bindable('md'),
     panels = $bindable({}),
-    theme = $bindable(DEFAULT_TABS_THEME),
+    theme = $bindable(undefined),
     onChange = $bindable(undefined)
   }: Props = $props();
-
-  const defaultRegistration = createTabsRegistration(DEFAULT_TABS_THEME);
+  const inheritedTheme = getThemeContext();
   const uid = $props.id();
 
   const dispatch = createEventDispatcher<{ change: { value: string } }>();
 
-  let currentValue = $state(untrack(() => value));
-  let focusedIndex = $state(0);
+  let currentValue = $state(untrack(() => value ?? items.find((item) => !item.disabled)?.value));
+  let focusedIndex = $state(
+    untrack(() => {
+      const initialValue = value ?? items.find((item) => !item.disabled)?.value;
+      const selectedIndex = items.findIndex((item) => item.value === initialValue && !item.disabled);
+      return selectedIndex >= 0 ? selectedIndex : firstEnabledIndex(items);
+    })
+  );
   let triggerRefs: HTMLButtonElement[] = $state([]);
 
-  let registration = $derived(theme.name === DEFAULT_TABS_THEME.name ? defaultRegistration : createTabsRegistration(theme));
-  run(() => {
+  const activeTheme = $derived(resolveComponentTheme(theme, inheritedTheme, DEFAULT_TABS_THEME));
+  const styles = $derived(getTabsCompiledStyles(activeTheme));
+  $effect.pre(() => {
     currentValue = value ?? currentValue ?? items.find((item) => !item.disabled)?.value;
   });
-  run(() => {
+  $effect.pre(() => {
     const selectedIndex = items.findIndex((item) => item.value === currentValue && !item.disabled);
     focusedIndex = selectedIndex >= 0 ? selectedIndex : firstEnabledIndex(items);
   });
-  let compiledCase = $derived(getTabsRecipeCase(registration.recipe, { size, orientation }));
+  let compiledCase = $derived(getTabsRecipeCase(styles, { size, orientation }));
   let slotStyles = $derived(serializeTabsSlotStyles(compiledCase));
 
   async function focusTab(index: number): Promise<void> {

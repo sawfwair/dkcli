@@ -1,14 +1,8 @@
-import {
-  componentCaseKey,
-  serializeStateVarName,
-  type CompiledComponentCase,
-  type CompiledComponentRecipe,
-  type ComponentStateName,
-  type ThemeContract
-} from '@dkcli/core';
-import { createTheme } from '@dkcli/tokens';
+import type { CompiledComponentCase, CompiledComponentStyles, ThemeContract } from '@dkcli/core';
 
 import { createComponentRegistration, type ComponentRegistration } from '../contracts.js';
+import { getCompiledCase, getCompiledComponentStyles, getComponentCaseKeys, serializeCompiledSlotStyles } from '../shared/recipe.js';
+import { DEFAULT_COMPONENT_THEME } from '../shared/theme.js';
 import { buttonSpec, type ButtonContentMode, type ButtonSize, type ButtonVariant } from './button.spec.js';
 
 export type ButtonCaseAxes = {
@@ -17,22 +11,10 @@ export type ButtonCaseAxes = {
   variant: ButtonVariant;
 };
 
-export const DEFAULT_BUTTON_THEME = createTheme({
-  name: 'dk-button-default',
-  seed: {
-    color: '#295dff',
-    ratio: 'perfect-fourth',
-    mode: 'light',
-    density: 'comfortable',
-    motion: 'snappy'
-  }
-});
-
-function styleString(vars: Record<string, string>): string {
-  return Object.entries(vars)
-    .map(([name, value]) => `${name}: ${value};`)
-    .join(' ');
-}
+export const DEFAULT_BUTTON_THEME: ThemeContract = {
+  ...DEFAULT_COMPONENT_THEME,
+  name: 'dk-button-default'
+};
 
 export function createButtonRegistration(theme: ThemeContract = DEFAULT_BUTTON_THEME): ComponentRegistration {
   return createComponentRegistration({
@@ -41,33 +23,22 @@ export function createButtonRegistration(theme: ThemeContract = DEFAULT_BUTTON_T
   });
 }
 
+
+export function getButtonCompiledStyles(
+  theme: ThemeContract = DEFAULT_BUTTON_THEME
+): CompiledComponentStyles {
+  return getCompiledComponentStyles(buttonSpec, theme);
+}
+
 export function getButtonRecipeCase(
-  recipe: CompiledComponentRecipe,
+  recipe: Pick<CompiledComponentStyles, 'cases'>,
   axes: ButtonCaseAxes
 ): CompiledComponentCase {
-  const caseKey = componentCaseKey({ axes });
-  const compiledCase = recipe.cases[caseKey];
-  if (!compiledCase) {
-    throw new Error(`No compiled Button recipe case for "${caseKey}".`);
-  }
-  return compiledCase;
+  return getCompiledCase(recipe, axes, 'Button');
 }
 
 export function serializeButtonSlotStyles(compiledCase: CompiledComponentCase): Record<string, string> {
-  return Object.fromEntries(
-    Object.entries(compiledCase.slots).map(([slotName, slotRecipe]) => {
-      const vars = { ...slotRecipe.baseVars };
-      for (const [state, stateVars] of Object.entries(slotRecipe.stateVars)) {
-        if (!stateVars) {
-          continue;
-        }
-        for (const [name, value] of Object.entries(stateVars)) {
-          vars[serializeStateVarName(name, state as ComponentStateName)] = value;
-        }
-      }
-      return [slotName, styleString(vars)];
-    })
-  );
+  return serializeCompiledSlotStyles(compiledCase);
 }
 
-export const BUTTON_CASE_KEYS = Object.keys(createButtonRegistration(DEFAULT_BUTTON_THEME).recipe.cases);
+export const BUTTON_CASE_KEYS = getComponentCaseKeys(buttonSpec);

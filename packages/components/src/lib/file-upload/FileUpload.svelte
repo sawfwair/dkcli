@@ -1,11 +1,12 @@
 <script lang="ts">
   import { createEventDispatcher } from 'svelte';
   import type { ThemeContract } from '@dkcli/core';
+  import { getThemeContext, resolveComponentTheme } from '../shared/theme-context.js';
 
   import { FieldFrame } from '../primitives/index.js';
   import {
     DEFAULT_FILE_UPLOAD_THEME,
-    createFileUploadRegistration,
+    getFileUploadCompiledStyles,
     getFileUploadRecipeCase,
     serializeFileUploadSlotStyles
   } from './file-upload.recipe.js';
@@ -45,22 +46,20 @@
     buttonLabel = $bindable('Choose files'),
     emptyLabel = $bindable('No files selected'),
     size = $bindable('md'),
-    theme = $bindable(DEFAULT_FILE_UPLOAD_THEME),
+    theme = $bindable(undefined),
     onChange = $bindable(undefined)
   }: Props = $props();
-
-  const defaultRegistration = createFileUploadRegistration(DEFAULT_FILE_UPLOAD_THEME);
+  const inheritedTheme = getThemeContext();
   const localId = `dk-file-upload-${uid}`;
 
   let inputEl: HTMLInputElement | null = $state(null);
   let selectedFiles: File[] = $state([]);
 
-  let registration = $derived(theme.name === DEFAULT_FILE_UPLOAD_THEME.name
-        ? defaultRegistration
-        : createFileUploadRegistration(theme));
+  const activeTheme = $derived(resolveComponentTheme(theme, inheritedTheme, DEFAULT_FILE_UPLOAD_THEME));
+  const styles = $derived(getFileUploadCompiledStyles(activeTheme));
   let fieldId = $derived(id ?? localId);
   let invalid = $derived(Boolean(error));
-  let compiledCase = $derived(getFileUploadRecipeCase(registration.recipe, { size }));
+  let compiledCase = $derived(getFileUploadRecipeCase(styles, { size }));
   let slotStyles = $derived(serializeFileUploadSlotStyles(compiledCase));
   let describedBy = $derived(error ? `${fieldId}-error` : description ? `${fieldId}-description` : undefined);
 

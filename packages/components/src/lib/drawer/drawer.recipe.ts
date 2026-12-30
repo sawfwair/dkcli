@@ -1,7 +1,7 @@
-import type { CompiledComponentCase, CompiledComponentRecipe, ThemeContract } from '@dkcli/core';
+import type { CompiledComponentCase, CompiledComponentStyles, ThemeContract } from '@dkcli/core';
 
 import { createComponentRegistration, type ComponentRegistration } from '../contracts.js';
-import { getCompiledCase, serializeCompiledSlotStyles } from '../shared/recipe.js';
+import { getCompiledCase, getCompiledComponentStyles, getComponentCaseKeys, serializeCompiledSlotStyles } from '../shared/recipe.js';
 import { DEFAULT_COMPONENT_THEME } from '../shared/theme.js';
 import { drawerSpec, type DrawerSide, type DrawerSize } from './drawer.spec.js';
 
@@ -21,8 +21,15 @@ export function createDrawerRegistration(
   });
 }
 
+
+export function getDrawerCompiledStyles(
+  theme: ThemeContract = DEFAULT_DRAWER_THEME
+): CompiledComponentStyles {
+  return getCompiledComponentStyles(drawerSpec, theme);
+}
+
 export function getDrawerRecipeCase(
-  recipe: CompiledComponentRecipe,
+  recipe: Pick<CompiledComponentStyles, 'cases'>,
   axes: DrawerCaseAxes
 ): CompiledComponentCase {
   return getCompiledCase(recipe, axes, 'Drawer');
@@ -32,4 +39,4 @@ export function serializeDrawerSlotStyles(compiledCase: CompiledComponentCase): 
   return serializeCompiledSlotStyles(compiledCase);
 }
 
-export const DRAWER_CASE_KEYS = Object.keys(createDrawerRegistration(DEFAULT_DRAWER_THEME).recipe.cases);
+export const DRAWER_CASE_KEYS = getComponentCaseKeys(drawerSpec);

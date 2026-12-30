@@ -1,10 +1,12 @@
 <script lang="ts">
   import { createEventDispatcher, tick } from 'svelte';
+  import type { HTMLAttributes } from 'svelte/elements';
   import type { ThemeContract } from '@dkcli/core';
 
+  import { getThemeContext, resolveComponentTheme } from '../shared/theme-context.js';
   import {
     DEFAULT_PAGINATION_THEME,
-    createPaginationRegistration,
+    getPaginationCompiledStyles,
     getPaginationRecipeCase,
     serializePaginationSlotStyles
   } from './pagination.recipe.js';
@@ -14,26 +16,36 @@
 
   type PageToken = number | 'ellipsis';
 
-  export let page = 1;
-  export let pageCount = 1;
-  export let siblingCount = 1;
-  export let size: PaginationSize = 'md';
-  export let theme: ThemeContract = DEFAULT_PAGINATION_THEME;
-  export let onChange: ((detail: { page: number }) => void) | undefined = undefined;
+  interface Props extends Omit<HTMLAttributes<HTMLElement>, 'onchange'> {
+    page?: number;
+    pageCount?: number;
+    siblingCount?: number;
+    size?: PaginationSize;
+    theme?: ThemeContract;
+    onChange?: ((detail: { page: number }) => void) | undefined;
+  }
 
-  const defaultRegistration = createPaginationRegistration(DEFAULT_PAGINATION_THEME);
+  let {
+    page = $bindable(1),
+    pageCount = 1,
+    siblingCount = 1,
+    size = 'md',
+    theme = undefined,
+    onChange = undefined,
+    class: className = '',
+    style = '',
+    ...restProps
+  }: Props = $props();
 
-  let registration = defaultRegistration;
-  let compiledCase = getPaginationRecipeCase(defaultRegistration.recipe, { size });
-  let slotStyles = serializePaginationSlotStyles(compiledCase);
-  let pageRefs: Record<number, HTMLButtonElement> = {};
+  const inheritedTheme = getThemeContext();
+  let pageRefs = $state<Record<number, HTMLButtonElement>>({});
 
-  $: registration =
-    theme.name === DEFAULT_PAGINATION_THEME.name ? defaultRegistration : createPaginationRegistration(theme);
-  $: compiledCase = getPaginationRecipeCase(registration.recipe, { size });
-  $: slotStyles = serializePaginationSlotStyles(compiledCase);
-  $: currentPage = Math.min(Math.max(page, 1), Math.max(pageCount, 1));
-  $: pageTokens = buildPageTokens(currentPage, pageCount, siblingCount);
+  const activeTheme = $derived(resolveComponentTheme(theme, inheritedTheme, DEFAULT_PAGINATION_THEME));
+  const styles = $derived(getPaginationCompiledStyles(activeTheme));
+  const compiledCase = $derived(getPaginationRecipeCase(styles, { size }));
+  const slotStyles = $derived(serializePaginationSlotStyles(compiledCase));
+  const currentPage = $derived(Math.min(Math.max(page, 1), Math.max(pageCount, 1)));
+  const pageTokens = $derived(buildPageTokens(currentPage, pageCount, siblingCount));
 
   function buildPageTokens(current: number, total: number, siblings: number): PageToken[] {
     if (total <= 7) {
@@ -71,7 +83,12 @@
   }
 </script>
 
-<nav class="dk-pagination" style={slotStyles.root} aria-label="Pagination">
+<nav
+  class={['dk-pagination', className].filter(Boolean).join(' ')}
+  style={[slotStyles.root, style].filter(Boolean).join(' ')}
+  aria-label="Pagination"
+  {...restProps}
+>
   <button
     class="pagination-nav"
     style={`${slotStyles.item} ${slotStyles.nav}`}

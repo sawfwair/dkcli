@@ -1,4 +1,4 @@
-<script context="module" lang="ts">
+<script module lang="ts">
   export type MenuItem = {
     value: string;
     label: string;
@@ -9,13 +9,14 @@
 </script>
 
 <script lang="ts">
-  import { createEventDispatcher, tick } from 'svelte';
+  import { createEventDispatcher, tick, untrack } from 'svelte';
   import type { ThemeContract } from '@dkcli/core';
 
   import { computeAnchoredPosition, firstEnabledIndex, lastEnabledIndex, isEventOutside, nextListIndex, type Placement } from '../internal/behavior/index.js';
+  import { getThemeContext, resolveComponentTheme } from '../shared/theme-context.js';
   import {
     DEFAULT_MENU_THEME,
-    createMenuRegistration,
+    getMenuCompiledStyles,
     getMenuRecipeCase,
     serializeMenuSlotStyles
   } from './menu.recipe.js';
@@ -26,40 +27,60 @@
     action: { value: string };
   }>();
 
-  export let open = false;
-  export let items: MenuItem[] = [];
-  export let placement: Placement = 'bottom';
-  export let size: MenuSize = 'md';
-  export let theme: ThemeContract = DEFAULT_MENU_THEME;
-  export let onOpenChange: ((detail: { open: boolean }) => void) | undefined = undefined;
-  export let onAction: ((detail: { value: string }) => void) | undefined = undefined;
-
-  const defaultRegistration = createMenuRegistration(DEFAULT_MENU_THEME);
-
-  let registration = defaultRegistration;
-  let internalOpen = open;
-  let previousOpen = open;
-  let triggerEl: HTMLButtonElement | null = null;
-  let surfaceEl: HTMLDivElement | null = null;
-  let currentValue: string | undefined = undefined;
-  let highlightIndex = 0;
-  let itemRefs: HTMLButtonElement[] = [];
-  let viewportInlineSize = '100vw';
-  let position = { left: 0, top: 0, placement };
-  let compiledCase = getMenuRecipeCase(defaultRegistration.recipe, { size });
-  let slotStyles = serializeMenuSlotStyles(compiledCase);
-
-  $: registration = theme.name === DEFAULT_MENU_THEME.name ? defaultRegistration : createMenuRegistration(theme);
-  $: if (open !== previousOpen) {
-    internalOpen = open;
-    previousOpen = open;
+  interface Props {
+    open?: boolean;
+    items?: MenuItem[];
+    placement?: Placement;
+    size?: MenuSize;
+    triggerLabel?: string;
+    theme?: ThemeContract;
+    onOpenChange?: ((detail: { open: boolean }) => void) | undefined;
+    onAction?: ((detail: { value: string }) => void) | undefined;
+    class?: string;
   }
-  $: compiledCase = getMenuRecipeCase(registration.recipe, { size });
-  $: slotStyles = serializeMenuSlotStyles(compiledCase);
-  $: if (internalOpen) {
-    if (!items[highlightIndex] || items[highlightIndex].disabled) highlightIndex = firstEnabledIndex(items);
-    void syncPosition();
-  }
+
+  let {
+    open = $bindable(false),
+    items = [],
+    placement = 'bottom',
+    size = 'md',
+    triggerLabel = 'Open menu',
+    theme = undefined,
+    onOpenChange = undefined,
+    onAction = undefined,
+    class: className = ''
+  }: Props = $props();
+
+  const inheritedTheme = getThemeContext();
+
+  let internalOpen = $state(untrack(() => open));
+  let previousOpen = $state(untrack(() => open));
+  let triggerEl: HTMLButtonElement | null = $state(null);
+  let surfaceEl: HTMLDivElement | null = $state(null);
+  let currentValue: string | undefined = $state(undefined);
+  let highlightIndex = $state(0);
+  let itemRefs = $state<HTMLButtonElement[]>([]);
+  let viewportInlineSize = $state('100vw');
+  let position = $state({ left: 0, top: 0, placement: untrack(() => placement) });
+
+  const activeTheme = $derived(resolveComponentTheme(theme, inheritedTheme, DEFAULT_MENU_THEME));
+  const styles = $derived(getMenuCompiledStyles(activeTheme));
+  const compiledCase = $derived(getMenuRecipeCase(styles, { size }));
+  const slotStyles = $derived(serializeMenuSlotStyles(compiledCase));
+
+  $effect.pre(() => {
+    if (open !== previousOpen) {
+      internalOpen = open;
+      previousOpen = open;
+    }
+  });
+
+  $effect.pre(() => {
+    if (internalOpen) {
+      if (!items[highlightIndex] || items[highlightIndex].disabled) highlightIndex = firstEnabledIndex(items);
+      void syncPosition();
+    }
+  });
 
   async function syncPosition(): Promise<void> {
     await tick();
@@ -169,7 +190,7 @@
 <button
   bind:this={triggerEl}
   type="button"
-  class="menu-trigger"
+  class={['menu-trigger', className].filter(Boolean).join(' ')}
   aria-haspopup="menu"
   aria-expanded={internalOpen ? 'true' : 'false'}
   onkeydown={handleTriggerKeydown}
@@ -177,7 +198,8 @@
     setOpen(!internalOpen);
   }}
 >
-  <slot name="trigger">Open menu</slot>
+  <!-- svelte-ignore slot_element_deprecated (Preserve the legacy named-slot API.) -->
+  <slot name="trigger">{triggerLabel}</slot>
 </button>
 
 {#if internalOpen}

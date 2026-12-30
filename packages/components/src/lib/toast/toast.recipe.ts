@@ -1,7 +1,7 @@
-import type { CompiledComponentCase, CompiledComponentRecipe, ThemeContract } from '@dkcli/core';
+import type { CompiledComponentCase, CompiledComponentStyles, ThemeContract } from '@dkcli/core';
 
 import { createComponentRegistration, type ComponentRegistration } from '../contracts.js';
-import { getCompiledCase, serializeCompiledSlotStyles } from '../shared/recipe.js';
+import { getCompiledCase, getCompiledComponentStyles, getComponentCaseKeys, serializeCompiledSlotStyles } from '../shared/recipe.js';
 import { DEFAULT_COMPONENT_THEME } from '../shared/theme.js';
 import { toastSpec, type ToastPlacement } from './toast.spec.js';
 
@@ -18,8 +18,15 @@ export function createToastRegistration(theme: ThemeContract = DEFAULT_TOAST_THE
   });
 }
 
+
+export function getToastCompiledStyles(
+  theme: ThemeContract = DEFAULT_TOAST_THEME
+): CompiledComponentStyles {
+  return getCompiledComponentStyles(toastSpec, theme);
+}
+
 export function getToastRecipeCase(
-  recipe: CompiledComponentRecipe,
+  recipe: Pick<CompiledComponentStyles, 'cases'>,
   axes: ToastCaseAxes
 ): CompiledComponentCase {
   return getCompiledCase(recipe, axes, 'Toast');
@@ -29,4 +36,4 @@ export function serializeToastSlotStyles(compiledCase: CompiledComponentCase): R
   return serializeCompiledSlotStyles(compiledCase);
 }
 
-export const TOAST_CASE_KEYS = Object.keys(createToastRegistration(DEFAULT_TOAST_THEME).recipe.cases);
+export const TOAST_CASE_KEYS = getComponentCaseKeys(toastSpec);

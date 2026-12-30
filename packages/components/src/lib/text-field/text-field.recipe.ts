@@ -1,7 +1,7 @@
-import type { CompiledComponentCase, CompiledComponentRecipe, ThemeContract } from '@dkcli/core';
+import type { CompiledComponentCase, CompiledComponentStyles, ThemeContract } from '@dkcli/core';
 
 import { createComponentRegistration, type ComponentRegistration } from '../contracts.js';
-import { getCompiledCase, serializeCompiledSlotStyles } from '../shared/recipe.js';
+import { getCompiledCase, getCompiledComponentStyles, getComponentCaseKeys, serializeCompiledSlotStyles } from '../shared/recipe.js';
 import { DEFAULT_COMPONENT_THEME } from '../shared/theme.js';
 import { textFieldSpec, type TextFieldSize } from './text-field.spec.js';
 
@@ -20,8 +20,15 @@ export function createTextFieldRegistration(
   });
 }
 
+
+export function getTextFieldCompiledStyles(
+  theme: ThemeContract = DEFAULT_TEXT_FIELD_THEME
+): CompiledComponentStyles {
+  return getCompiledComponentStyles(textFieldSpec, theme);
+}
+
 export function getTextFieldRecipeCase(
-  recipe: CompiledComponentRecipe,
+  recipe: Pick<CompiledComponentStyles, 'cases'>,
   axes: TextFieldCaseAxes
 ): CompiledComponentCase {
   return getCompiledCase(recipe, axes, 'TextField');
@@ -31,4 +38,4 @@ export function serializeTextFieldSlotStyles(compiledCase: CompiledComponentCase
   return serializeCompiledSlotStyles(compiledCase);
 }
 
-export const TEXT_FIELD_CASE_KEYS = Object.keys(createTextFieldRegistration(DEFAULT_TEXT_FIELD_THEME).recipe.cases);
+export const TEXT_FIELD_CASE_KEYS = getComponentCaseKeys(textFieldSpec);
