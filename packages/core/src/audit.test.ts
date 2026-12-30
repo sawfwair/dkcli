@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   applyAuditFixes,
   audit,
+  detectDarkModeHazards,
   extractCssValues,
   fitScale,
   formatAuditCss,
@@ -148,5 +149,21 @@ describe('audit', () => {
     expect(repaired.afterReport.categories.find((c) => c.label === 'Contrast')?.score).toBe(10);
     expect(repaired.css).not.toContain('#aaaaaa');
     expect(repaired.css).not.toContain('#bbbbbb');
+  });
+
+  it('detects dark-mode surface hazards such as color-mix(..., white) and opaque white gradients', () => {
+    const css = `
+      .panel { background: color-mix(in oklch, white 86%, var(--blue-50)); }
+      .stage { background: linear-gradient(135deg, #fff8ef, #f5f8ff); }
+      .card { background: rgba(255, 255, 255, 0.92); }
+      .good { background: var(--surface-container); }
+    `;
+    const hazards = detectDarkModeHazards(css);
+    expect(hazards).toHaveLength(3);
+    expect(hazards.map((h) => h.selector)).toEqual(['.panel', '.stage', '.card']);
+
+    const report = audit(css);
+    const consistency = report.categories.find((c) => c.label === 'Consistency');
+    expect(consistency?.issues.some((i) => i.message.includes('Dark-mode hazard'))).toBe(true);
   });
 });

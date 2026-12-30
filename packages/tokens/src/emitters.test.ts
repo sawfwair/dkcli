@@ -174,4 +174,25 @@ describe('@dkcli/tokens modern emitters', () => {
     const spacing = parsed.variables.find((v) => v.name.startsWith('space/') && v.resolvedType === 'FLOAT');
     expect(typeof spacing?.valuesByMode['mode-light']).toBe('number');
   });
+
+  it('emits 5-tier tonal surfaces, adaptive tinted containers, and 6 CVD-safe categorical viz tokens', () => {
+    for (const token of [
+      'surface-lowest',
+      'surface-low',
+      'surface-container',
+      'surface-high',
+      'surface-highest',
+      'primary-tint',
+      'on-primary-tint',
+      'success-tint',
+      'warning-tint',
+      'error-tint',
+      'viz-1',
+      'viz-6'
+    ]) {
+      expect(lightTheme.families.color[token]).toBeDefined();
+      expect(darkTheme.families.color[token]).toBeDefined();
+    }
+    expect(lightTheme.families.color['primary-tint']).not.toBe(darkTheme.families.color['primary-tint']);
+  });
 });

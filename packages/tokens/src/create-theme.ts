@@ -1,8 +1,11 @@
 import {
   SPRING_PRESETS,
   STOPS,
+  autoContrastAPCA,
   generateFluidScale,
   generateSpring,
+  hexToOklch,
+  makeColor,
   optimizePalette,
   resolveRatio,
   type FluidScaleStep,
@@ -94,13 +97,59 @@ export function createTheme({ name, seed: inputSeed, gamut = 'srgb' }: CreateThe
     vwMax: 1440
   });
 
+  const isDark = seed.mode === 'dark';
+  const [, , seedHueRaw] = hexToOklch(optimized.seedHex);
+  const seedHue = Number.isFinite(seedHueRaw) ? seedHueRaw : 260;
+
+  const makeTintPair = (
+    namePrefix: string,
+    hue: number,
+    chroma: number
+  ): Array<[string, string]> => {
+    const tintColor = makeColor(isDark ? 0.25 : 0.94, isDark ? chroma * 0.75 : chroma * 0.5, hue, gamut);
+    const tintValue = colorValue(tintColor, gamut);
+    const onTint = autoContrastAPCA(tintColor.hex);
+    return [
+      [`${namePrefix}-tint`, tintValue],
+      [`on-${namePrefix}-tint`, onTint]
+    ];
+  };
+
+  const vizHues = [0, 62, 138, 198, 258, 314].map((offset) => (seedHue + offset) % 360);
+  const vizEntries: Array<[string, string]> = vizHues.map((hue, index) => [
+    `viz-${index + 1}`,
+    colorValue(makeColor(isDark ? 0.72 : 0.54, 0.145, hue, gamut), gamut)
+  ]);
+
+  const elevationSurfaces: Array<[string, string]> = isDark
+    ? [
+        ['surface-lowest', colorValue(optimized.neutral[950], gamut)],
+        ['surface-low', colorValue(optimized.neutral[900], gamut)],
+        ['surface-container', colorValue(optimized.neutral[800], gamut)],
+        ['surface-high', colorValue(optimized.neutral[700], gamut)],
+        ['surface-highest', colorValue(optimized.neutral[600], gamut)]
+      ]
+    : [
+        ['surface-lowest', '#ffffff'],
+        ['surface-low', colorValue(optimized.neutral[50], gamut)],
+        ['surface-container', colorValue(optimized.neutral[100], gamut)],
+        ['surface-high', colorValue(optimized.neutral[200], gamut)],
+        ['surface-highest', colorValue(optimized.neutral[300], gamut)]
+      ];
+
   const color: ThemeFamily = Object.fromEntries([
     ...STOPS.flatMap((stop) => [
       [`primary-${stop}`, colorValue(optimized.tonal[stop], gamut)],
       [`neutral-${stop}`, colorValue(optimized.neutral[stop], gamut)]
     ]),
     ...Object.entries(optimized.states).map(([token, value]) => [token, colorValue(value, gamut)]),
-    ...Object.entries(semantic ?? {}).map(([token, value]) => [token, colorValue(value, gamut)])
+    ...Object.entries(semantic ?? {}).map(([token, value]) => [token, colorValue(value, gamut)]),
+    ...elevationSurfaces,
+    ...makeTintPair('primary', seedHue, 0.12),
+    ...makeTintPair('success', 152, 0.11),
+    ...makeTintPair('warning', 78, 0.11),
+    ...makeTintPair('error', 26, 0.12),
+    ...vizEntries
   ]);
 
   return {

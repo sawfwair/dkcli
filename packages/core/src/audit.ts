@@ -828,6 +828,17 @@ export function audit(css: string): AuditReport {
     scoreGridAlignment(extracted),
   ];
 
+  const darkHazards = detectDarkModeHazards(css);
+  if (darkHazards.length > 0) {
+    const consistency = categories[4];
+    for (const hazard of darkHazards.slice(0, 5)) {
+      consistency.issues.push({
+        severity: 'warn',
+        message: `Dark-mode hazard in ${hazard.selector} (${hazard.property}): ${hazard.reason}`
+      });
+    }
+  }
+
   const weights = [0.20, 0.25, 0.15, 0.15, 0.15, 0.10];
   const overall = Math.round(categories.reduce((sum, cat, i) => sum + cat.score * weights[i], 0) * 10);
 
@@ -935,6 +946,68 @@ function findRawColorInfo(
   };
   visit(root.children, '');
   return bySelector;
+}
+
+export type DarkModeHazard = {
+  selector: string;
+  property: string;
+  value: string;
+  reason: string;
+};
+
+const LIGHT_MIX_RE = /color-mix\([^)]*(?:\bwhite\b|#fff(?:fff)?\b)/i;
+const OPAQUE_WHITE_RGBA_RE = /rgba?\(\s*255[\s,]+255[\s,]+255[\s,/]+(?:0?\.[5-9]\d*|1(?:\.0+)?|[5-9]\d%|100%)\s*\)/i;
+const LIGHT_GRADIENT_RE = /(?:linear|radial)-gradient\([^)]*(?:\bwhite\b|#fff[0-9a-f]{0,3}\b|#f[0-9a-f]{5}\b|rgba\(\s*255\s*,\s*255\s*,\s*255\s*,\s*0?\.[5-9])/i;
+
+/** Detects hardcoded light-mode surface mixes, gradients, and white overlays that break dark mode. */
+export function detectDarkModeHazards(css: string): DarkModeHazard[] {
+  const cleaned = stripCssComments(css);
+  const root = parseBlockContent(cleaned);
+  const hazards: DarkModeHazard[] = [];
+
+  const visit = (nodes: CssRuleNode[], parentSelector: string): void => {
+    for (const node of nodes) {
+      if (SKIPPED_AT_RULE_RE.test(node.prelude)) continue;
+      if (CONTAINER_AT_RULE_RE.test(node.prelude)) {
+        visit(node.children, parentSelector);
+        continue;
+      }
+      const selector = combineSelectors(parentSelector, node.prelude);
+      for (const decl of node.declarations) {
+        if (!['background', 'background-color', 'border', 'border-color'].includes(decl.property)) {
+          continue;
+        }
+        if (LIGHT_MIX_RE.test(decl.value)) {
+          hazards.push({
+            selector,
+            property: decl.property,
+            value: decl.value,
+            reason: 'color-mix() mixes literal white, which flashes bright in dark mode; mix with a semantic surface token instead'
+          });
+        } else if (decl.property.startsWith('background') && LIGHT_GRADIENT_RE.test(decl.value)) {
+          hazards.push({
+            selector,
+            property: decl.property,
+            value: decl.value,
+            reason: 'Gradient uses hardcoded light/white stops that break dark mode; use semantic surface tokens'
+          });
+        } else if (decl.property.startsWith('background') && OPAQUE_WHITE_RGBA_RE.test(decl.value)) {
+          hazards.push({
+            selector,
+            property: decl.property,
+            value: decl.value,
+            reason: 'High-opacity white rgba() background breaks dark mode; use a semantic surface or tinted container token'
+          });
+        }
+      }
+      if (node.children.length > 0) {
+        visit(node.children, selector);
+      }
+    }
+  };
+
+  visit(root.children, '');
+  return hazards;
 }
 
 /** Suggests OKLCH-lightness-adjusted foreground colors for every failing APCA contrast pair in CSS. */
