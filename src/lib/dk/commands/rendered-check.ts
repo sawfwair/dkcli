@@ -199,6 +199,7 @@ type PlaywrightLike = {
         addInitScript: (fn: (mode: string) => void, arg: string) => Promise<void>;
         newPage: () => Promise<{
           on: (event: string, listener: (...args: unknown[]) => void) => void;
+          off: (event: string, listener: (...args: unknown[]) => void) => void;
           goto: (url: string, options: { waitUntil: string; timeout: number }) => Promise<{ status: () => number } | null>;
           waitForTimeout: (ms: number) => Promise<void>;
           evaluate: <T, A>(fn: (arg: A) => T, arg: A) => Promise<T>;
@@ -255,15 +256,22 @@ export async function runRenderedBrowserCheck(options: RenderedCheckOptions): Pr
         });
 
         await context.addInitScript((targetMode: string) => {
-          document.documentElement.dataset.theme = targetMode;
-          document.documentElement.dataset.dkMode = targetMode;
+          const apply = (): void => {
+            document.documentElement.dataset.theme = targetMode;
+            document.documentElement.dataset.dkMode = targetMode;
+          };
+          if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', apply, { once: true });
+          } else {
+            apply();
+          }
         }, mode);
 
         const page = await context.newPage();
 
         for (const route of options.routes) {
           const findings: RenderedFinding[] = [];
-          page.on('console', (msg: unknown) => {
+          const onConsole = (msg: unknown): void => {
             const m = msg as { type?: () => string; text?: () => string };
             if (m.type?.() === 'error') {
               findings.push({
@@ -272,11 +280,13 @@ export async function runRenderedBrowserCheck(options: RenderedCheckOptions): Pr
                 message: `console.error: ${m.text?.() ?? 'unknown error'}`
               });
             }
-          });
-          page.on('pageerror', (err: unknown) => {
+          };
+          const onPageError = (err: unknown): void => {
             const message = err instanceof Error ? err.message : String(err);
             findings.push({ kind: 'console', severity: 'fail', message: `pageerror: ${message}` });
-          });
+          };
+          page.on('console', onConsole);
+          page.on('pageerror', onPageError);
 
           const targetUrl = new URL(route, options.baseUrl).toString();
           let status = 0;
@@ -360,23 +370,29 @@ export async function runRenderedBrowserCheck(options: RenderedCheckOptions): Pr
                 }
 
                 if ((tag === 'button' || tag === 'a' || tag === 'input' || tag === 'select') && style.pointerEvents !== 'none') {
-                  const minDim = Math.min(rect.width, rect.height);
-                  if (minDim < 24 && smallTargetFails < 5) {
-                    smallTargetFails += 1;
-                    domFindings.push({
-                      kind: 'target-size',
-                      severity: 'fail',
-                      selector: tag,
-                      message: `Interactive <${tag}> is ${Math.round(rect.width)}x${Math.round(rect.height)}px (< 24px WCAG 2.2 minimum)`
-                    });
-                  } else if (evalOpts.isMobile && minDim < 44 && smallTargetWarns < 5) {
-                    smallTargetWarns += 1;
-                    domFindings.push({
-                      kind: 'target-size',
-                      severity: 'warn',
-                      selector: tag,
-                      message: `Mobile interactive <${tag}> is ${Math.round(rect.width)}x${Math.round(rect.height)}px (< 44px touch target)`
-                    });
+                  // WCAG 2.2 SC 2.5.8 exempts inline text links, visually hidden sr-only inputs, and UA range sliders.
+                  const isInlineLink = tag === 'a' && style.display === 'inline';
+                  const isSrOnly = rect.width <= 2 || rect.height <= 2;
+                  const isRange = tag === 'input' && el.getAttribute('type') === 'range';
+                  if (!isInlineLink && !isSrOnly && !isRange) {
+                    const minDim = Math.min(rect.width, rect.height);
+                    if (minDim < 24 && smallTargetFails < 5) {
+                      smallTargetFails += 1;
+                      domFindings.push({
+                        kind: 'target-size',
+                        severity: 'fail',
+                        selector: tag,
+                        message: `Interactive <${tag}> is ${Math.round(rect.width)}x${Math.round(rect.height)}px (< 24px WCAG 2.2 minimum)`
+                      });
+                    } else if (evalOpts.isMobile && minDim < 44 && smallTargetWarns < 5) {
+                      smallTargetWarns += 1;
+                      domFindings.push({
+                        kind: 'target-size',
+                        severity: 'warn',
+                        selector: tag,
+                        message: `Mobile interactive <${tag}> is ${Math.round(rect.width)}x${Math.round(rect.height)}px (< 44px touch target)`
+                      });
+                    }
                   }
                 }
               }
@@ -386,6 +402,8 @@ export async function runRenderedBrowserCheck(options: RenderedCheckOptions): Pr
             { mode, isMobile: viewport.width <= 480 }
           );
 
+          page.off('console', onConsole);
+          page.off('pageerror', onPageError);
           findings.push(...domEval.domFindings);
           checks.push({
             route,
