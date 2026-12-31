@@ -49,6 +49,21 @@ describe('Ecosystem CLI commands (init --ai, add, import, figma, css-bundle, ren
     expect(stdout.join('\n')).toContain('AI onboarding files');
   });
 
+  it('scaffolds expressive archetype presets (swiss, brutalist, terminal, synth, editorial, botanical) with DNA tokens', async () => {
+    for (const preset of ['swiss', 'brutalist', 'editorial', 'terminal', 'synth', 'botanical'] as const) {
+      const { io, written } = createMemoryIo();
+      const code = await runCli(['init', `--preset=${preset}`, '--output', `${preset}.json`], io);
+      expect(code).toBe(0);
+      const parsed = JSON.parse(written[`${preset}.json`]) as {
+        theme: { seed: { shape?: string; elevation?: string; typography?: string; surfaceChroma?: string } };
+      };
+      expect(parsed.theme.seed.shape).toBeTruthy();
+      expect(parsed.theme.seed.elevation).toBeTruthy();
+      expect(parsed.theme.seed.typography).toBeTruthy();
+      expect(parsed.theme.seed.surfaceChroma).toBeTruthy();
+    }
+  });
+
   it('imports messy CSS and writes repaired CSS + dk.project.json', async () => {
     const { io, written, stdout } = createMemoryIo({
       'legacy.css': '.box { background: color-mix(in oklch, white 88%, #eef4ff); color: #94a3b8; font-size: 16px; }'

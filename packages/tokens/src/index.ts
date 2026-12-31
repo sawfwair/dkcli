@@ -1,6 +1,6 @@
 export type { ThemeContract, ThemeFamily } from '@dkcli/core';
-export type { CreateThemeOptions } from './create-theme.ts';
-export { createTheme } from './create-theme.ts';
+export type { CreateThemeOptions, ThemeArchetypePreset } from './create-theme.ts';
+export { createTheme, getThemeArchetypePreset, THEME_ARCHETYPE_PRESETS } from './create-theme.ts';
 export {
   emitThemeCss,
   type EmitThemeCssOptions,

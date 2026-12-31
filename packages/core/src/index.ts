@@ -18,8 +18,12 @@ export type {
   RecipeRule,
   SlotSpec,
   TargetProofSpec,
+  ThemeElevationPreset,
   ThemeMotionPreset,
   ThemeSeed,
+  ThemeShapePreset,
+  ThemeSurfaceChroma,
+  ThemeTypographyPreset,
   TokenExpr
 } from './component-spec.ts';
 export { createComponentSpec, enumerateComponentCases } from './component-spec.ts';

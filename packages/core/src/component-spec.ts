@@ -1,6 +1,18 @@
 /** Supported first-class motion presets for DesignKit themes. */
 export type ThemeMotionPreset = 'snappy' | 'calm' | 'expressive' | 'reduced';
 
+/** Structural corner geometry preset for a DesignKit theme. */
+export type ThemeShapePreset = 'sharp' | 'crisp' | 'soft' | 'pill';
+
+/** Elevation and shadow character preset for a DesignKit theme. */
+export type ThemeElevationPreset = 'flat' | 'subtle' | 'hard' | 'glow';
+
+/** Curated typographic voice pairing for a DesignKit theme. */
+export type ThemeTypographyPreset = 'editorial' | 'swiss' | 'terminal' | 'classic' | 'humanist';
+
+/** Neutral surface chroma / temperature style for a DesignKit theme. */
+export type ThemeSurfaceChroma = 'neutral' | 'warm' | 'tinted';
+
 /** Defines the inputs used to compile a DesignKit theme. */
 export type ThemeSeed = {
   color: `#${string}`;
@@ -9,6 +21,10 @@ export type ThemeSeed = {
   density: 'comfortable' | 'compact';
   motion: ThemeMotionPreset | (string & {});
   contrastProfile?: 'default' | 'low-vision';
+  shape?: ThemeShapePreset;
+  elevation?: ThemeElevationPreset;
+  typography?: ThemeTypographyPreset;
+  surfaceChroma?: ThemeSurfaceChroma;
 };
 
 /** References a theme value, a slot variable, or a literal recipe value. */

@@ -120,6 +120,10 @@ export function validateProjectTheme(value: unknown): { valid: true; theme: Proj
     } catch { errors.ratio = 'Use a supported ratio greater than 1 and no greater than 3.'; }
     if (typeof seed.motion !== 'string' || !['snappy', 'calm', 'expressive', 'reduced'].includes(seed.motion)) errors.motion = 'Choose snappy, calm, expressive, or reduced motion.';
     if (seed.contrastProfile !== undefined && seed.contrastProfile !== 'default' && seed.contrastProfile !== 'low-vision') errors.contrastProfile = 'Choose a supported contrast profile.';
+    if (seed.shape !== undefined && !['sharp', 'crisp', 'soft', 'pill'].includes(String(seed.shape))) errors.shape = 'Choose sharp, crisp, soft, or pill shape.';
+    if (seed.elevation !== undefined && !['flat', 'subtle', 'hard', 'glow'].includes(String(seed.elevation))) errors.elevation = 'Choose flat, subtle, hard, or glow elevation.';
+    if (seed.typography !== undefined && !['editorial', 'swiss', 'terminal', 'classic', 'humanist'].includes(String(seed.typography))) errors.typography = 'Choose editorial, swiss, terminal, classic, or humanist typography.';
+    if (seed.surfaceChroma !== undefined && !['neutral', 'warm', 'tinted'].includes(String(seed.surfaceChroma))) errors.surfaceChroma = 'Choose neutral, warm, or tinted surface chroma.';
   }
   if (!record(value.fonts)) errors.fonts = 'Provide body, display, and mono font stacks.';
   else for (const key of ['body', 'display', 'mono']) {

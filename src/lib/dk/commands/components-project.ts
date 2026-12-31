@@ -21,9 +21,14 @@ import {
   type ComponentProofFixture,
   type ComponentSpec,
   type ProjectQualificationReceipt,
-  type ThemeProject
+  type ThemeElevationPreset,
+  type ThemeProject,
+  type ThemeShapePreset,
+  type ThemeSurfaceChroma,
+  type ThemeTypographyPreset
 } from '@dkcli/core';
 import {
+  THEME_ARCHETYPE_PRESETS,
   createProjectTheme,
   createTheme,
   diffThemes,
@@ -35,6 +40,7 @@ import {
   emitThemeTailwind,
   emitThemeTs,
   formatThemeDiff,
+  getThemeArchetypePreset,
   type CreateThemeOptions,
   type ThemeContract,
   type ThemeCssColorFormat,
@@ -704,13 +710,37 @@ function slugifyProjectId(name: string): string {
 
 export async function renderInit(flags: FlagMap, io: CliIO): Promise<string> {
   const format = resolveFormat(flags, 'text', ['text', 'json'], 'init');
-  const name = getStringFlag(flags, 'name') ?? 'DesignKit Project';
+  const presetFlag = getStringFlag(flags, 'preset');
+  const archetype = presetFlag ? getThemeArchetypePreset(presetFlag) : undefined;
+  if (presetFlag && !archetype) {
+    fail(
+      `Unknown preset "${presetFlag}". Supported presets: ${THEME_ARCHETYPE_PRESETS.map((p) => p.id).join(', ')}.`,
+      'init'
+    );
+  }
+  const name = getStringFlag(flags, 'name') ?? archetype?.name ?? 'DesignKit Project';
   const id = getStringFlag(flags, 'id') ?? slugifyProjectId(name);
-  const seedColor = normalizeHex(getStringFlag(flags, 'seed') ?? '#295dff', 'Seed color', 'init') as `#${string}`;
-  const ratio = getStringFlag(flags, 'ratio') ?? 'perfect-fourth';
-  const mode = (getStringFlag(flags, 'mode') ?? 'light') as 'light' | 'dark';
-  const density = (getStringFlag(flags, 'density') ?? 'comfortable') as 'comfortable' | 'compact';
-  const motion = getStringFlag(flags, 'motion') ?? 'snappy';
+  const seedColor = normalizeHex(
+    getStringFlag(flags, 'seed') ?? archetype?.seed.color ?? '#295dff',
+    'Seed color',
+    'init'
+  ) as `#${string}`;
+  const ratio = getStringFlag(flags, 'ratio') ?? String(archetype?.seed.ratio ?? 'perfect-fourth');
+  const mode = (getStringFlag(flags, 'mode') ?? archetype?.seed.mode ?? 'light') as 'light' | 'dark';
+  const density = (getStringFlag(flags, 'density') ?? archetype?.seed.density ?? 'comfortable') as
+    | 'comfortable'
+    | 'compact';
+  const motion = getStringFlag(flags, 'motion') ?? String(archetype?.seed.motion ?? 'snappy');
+  const shape = (getStringFlag(flags, 'shape') ?? archetype?.seed.shape) as ThemeShapePreset | undefined;
+  const elevation = (getStringFlag(flags, 'elevation') ?? archetype?.seed.elevation) as
+    | ThemeElevationPreset
+    | undefined;
+  const typography = (getStringFlag(flags, 'typography') ?? archetype?.seed.typography) as
+    | ThemeTypographyPreset
+    | undefined;
+  const surfaceChroma = (getStringFlag(flags, 'surface-chroma') ?? archetype?.seed.surfaceChroma) as
+    | ThemeSurfaceChroma
+    | undefined;
   const outputFile = getStringFlag(flags, 'output') ?? 'dk.project.json';
   const force = flags.force === true;
 
@@ -720,12 +750,24 @@ export async function renderInit(flags: FlagMap, io: CliIO): Promise<string> {
     revision: 1,
     theme: {
       name,
-      seed: { color: seedColor, ratio, mode, density, motion },
-      fonts: {
-        body: 'Inter, system-ui, sans-serif',
-        display: 'Inter, system-ui, sans-serif',
-        mono: 'ui-monospace, SFMono-Regular, Menlo, monospace'
-      }
+      seed: {
+        color: seedColor,
+        ratio,
+        mode,
+        density,
+        motion,
+        ...(shape ? { shape } : {}),
+        ...(elevation ? { elevation } : {}),
+        ...(typography ? { typography } : {}),
+        ...(surfaceChroma ? { surfaceChroma } : {})
+      },
+      fonts: archetype
+        ? { ...archetype.fonts }
+        : {
+            body: 'Inter, system-ui, sans-serif',
+            display: 'Inter, system-ui, sans-serif',
+            mono: 'ui-monospace, SFMono-Regular, Menlo, monospace'
+          }
     },
     viewports: [320, 768, 1280],
     history: [],

@@ -11,9 +11,283 @@ import {
   type FluidScaleStep,
   type Gamut,
   type ThemeContract,
+  type ThemeElevationPreset,
   type ThemeFamily,
-  type ThemeSeed
+  type ThemeSeed,
+  type ThemeShapePreset,
+  type ThemeSurfaceChroma,
+  type ThemeTypographyPreset
 } from '@dkcli/core';
+
+/** Curated opinionated design system archetype preset with full aesthetic DNA. */
+export type ThemeArchetypePreset = {
+  id: 'swiss' | 'brutalist' | 'editorial' | 'terminal' | 'synth' | 'botanical' | 'cobalt' | 'linen';
+  name: string;
+  tagline: string;
+  badge: string;
+  seed: ThemeSeed;
+  fonts: {
+    display: string;
+    body: string;
+    mono: string;
+  };
+};
+
+const TYPOGRAPHY_PROFILES: Record<
+  ThemeTypographyPreset,
+  {
+    display: string;
+    body: string;
+    mono: string;
+    leadingTight: string;
+    leadingNormal: string;
+    leadingRelaxed: string;
+    trackingTight: string;
+    trackingNormal: string;
+    trackingWide: string;
+  }
+> = {
+  editorial: {
+    display: '"Instrument Serif", Georgia, serif',
+    body: '"DM Sans", system-ui, sans-serif',
+    mono: '"JetBrains Mono", ui-monospace, monospace',
+    leadingTight: '1.05',
+    leadingNormal: '1.62',
+    leadingRelaxed: '1.78',
+    trackingTight: '-0.025em',
+    trackingNormal: '0em',
+    trackingWide: '0.07em'
+  },
+  swiss: {
+    display: '"Space Grotesk", "Helvetica Neue", Arial, sans-serif',
+    body: '"Space Grotesk", "Helvetica Neue", Arial, sans-serif',
+    mono: '"JetBrains Mono", ui-monospace, monospace',
+    leadingTight: '0.98',
+    leadingNormal: '1.46',
+    leadingRelaxed: '1.6',
+    trackingTight: '-0.045em',
+    trackingNormal: '-0.01em',
+    trackingWide: '0.08em'
+  },
+  terminal: {
+    display: '"JetBrains Mono", ui-monospace, monospace',
+    body: '"JetBrains Mono", ui-monospace, monospace',
+    mono: '"JetBrains Mono", ui-monospace, monospace',
+    leadingTight: '1.15',
+    leadingNormal: '1.52',
+    leadingRelaxed: '1.68',
+    trackingTight: '-0.02em',
+    trackingNormal: '0em',
+    trackingWide: '0.1em'
+  },
+  classic: {
+    display: '"Fraunces", Georgia, serif',
+    body: '"DM Sans", Georgia, serif',
+    mono: '"JetBrains Mono", ui-monospace, monospace',
+    leadingTight: '1.06',
+    leadingNormal: '1.64',
+    leadingRelaxed: '1.8',
+    trackingTight: '-0.02em',
+    trackingNormal: '0em',
+    trackingWide: '0.06em'
+  },
+  humanist: {
+    display: '"Plus Jakarta Sans", "DM Sans", system-ui, sans-serif',
+    body: '"Plus Jakarta Sans", "DM Sans", system-ui, sans-serif',
+    mono: '"JetBrains Mono", ui-monospace, monospace',
+    leadingTight: '1.1',
+    leadingNormal: '1.58',
+    leadingRelaxed: '1.74',
+    trackingTight: '-0.025em',
+    trackingNormal: '0em',
+    trackingWide: '0.05em'
+  }
+};
+
+/** Eight structurally distinct, APCA-verified design system archetypes. */
+export const THEME_ARCHETYPE_PRESETS: readonly ThemeArchetypePreset[] = [
+  {
+    id: 'swiss',
+    name: 'Swiss Grid',
+    tagline: 'International Typographic Style: 0px corners, signal vermilion, stark architectural hairlines, tight grotesk.',
+    badge: '0px · flat',
+    seed: {
+      color: '#e11d1d',
+      ratio: 'perfect-fourth',
+      mode: 'light',
+      density: 'compact',
+      motion: 'snappy',
+      shape: 'sharp',
+      elevation: 'flat',
+      typography: 'swiss',
+      surfaceChroma: 'neutral'
+    },
+    fonts: {
+      display: TYPOGRAPHY_PROFILES.swiss.display,
+      body: TYPOGRAPHY_PROFILES.swiss.body,
+      mono: TYPOGRAPHY_PROFILES.swiss.mono
+    }
+  },
+  {
+    id: 'brutalist',
+    name: 'Acid Brutalist',
+    tagline: 'Neo-brutalist zine energy: hard 4px offset ink shadows, 2px frames, electric cobalt/lime pop, bouncy springs.',
+    badge: 'hard shadow',
+    seed: {
+      color: '#5b21b6',
+      ratio: 'augmented-fourth',
+      mode: 'light',
+      density: 'comfortable',
+      motion: 'expressive',
+      shape: 'sharp',
+      elevation: 'hard',
+      typography: 'swiss',
+      surfaceChroma: 'warm'
+    },
+    fonts: {
+      display: TYPOGRAPHY_PROFILES.swiss.display,
+      body: TYPOGRAPHY_PROFILES.swiss.body,
+      mono: TYPOGRAPHY_PROFILES.swiss.mono
+    }
+  },
+  {
+    id: 'editorial',
+    name: 'Kyoto Editorial',
+    tagline: 'Luxury print & literary magazine: Instrument Serif display, warm vellum/obsidian ink, deep oxblood, calm glide.',
+    badge: 'serif · warm',
+    seed: {
+      color: '#9f2b2b',
+      ratio: 'golden',
+      mode: 'light',
+      density: 'comfortable',
+      motion: 'calm',
+      shape: 'crisp',
+      elevation: 'flat',
+      typography: 'editorial',
+      surfaceChroma: 'warm'
+    },
+    fonts: {
+      display: TYPOGRAPHY_PROFILES.editorial.display,
+      body: TYPOGRAPHY_PROFILES.editorial.body,
+      mono: TYPOGRAPHY_PROFILES.editorial.mono
+    }
+  },
+  {
+    id: 'terminal',
+    name: 'Phosphor HUD',
+    tagline: 'Aerospace telemetry workbench: 100% monospace, electric cyan glow on deep obsidian, 2px chamfered edges.',
+    badge: 'mono · glow',
+    seed: {
+      color: '#0891b2',
+      ratio: 'major-third',
+      mode: 'dark',
+      density: 'compact',
+      motion: 'snappy',
+      shape: 'crisp',
+      elevation: 'glow',
+      typography: 'terminal',
+      surfaceChroma: 'tinted'
+    },
+    fonts: {
+      display: TYPOGRAPHY_PROFILES.terminal.display,
+      body: TYPOGRAPHY_PROFILES.terminal.body,
+      mono: TYPOGRAPHY_PROFILES.terminal.mono
+    }
+  },
+  {
+    id: 'synth',
+    name: 'Velvet Synth',
+    tagline: 'High-chroma ultraviolet dark system: tinted midnight-indigo surfaces, luminous shadows, expressive spring physics.',
+    badge: 'violet · glow',
+    seed: {
+      color: '#9333ea',
+      ratio: 'perfect-fourth',
+      mode: 'dark',
+      density: 'comfortable',
+      motion: 'expressive',
+      shape: 'soft',
+      elevation: 'glow',
+      typography: 'humanist',
+      surfaceChroma: 'tinted'
+    },
+    fonts: {
+      display: TYPOGRAPHY_PROFILES.humanist.display,
+      body: TYPOGRAPHY_PROFILES.humanist.body,
+      mono: TYPOGRAPHY_PROFILES.humanist.mono
+    }
+  },
+  {
+    id: 'botanical',
+    name: 'Botanical Glass',
+    tagline: 'Soft organic spatial UI: deep forest emerald, plush 20px squircle geometry, tinted ambient depth, Fraunces display.',
+    badge: 'pill · organic',
+    seed: {
+      color: '#059669',
+      ratio: 'major-third',
+      mode: 'light',
+      density: 'comfortable',
+      motion: 'calm',
+      shape: 'pill',
+      elevation: 'subtle',
+      typography: 'classic',
+      surfaceChroma: 'tinted'
+    },
+    fonts: {
+      display: TYPOGRAPHY_PROFILES.classic.display,
+      body: TYPOGRAPHY_PROFILES.classic.body,
+      mono: TYPOGRAPHY_PROFILES.classic.mono
+    }
+  },
+  {
+    id: 'cobalt',
+    name: 'Cobalt',
+    tagline: 'Precision modern product system: electric cobalt, balanced 10px geometry, crisp optical contrast, snappy springs.',
+    badge: 'precision',
+    seed: {
+      color: '#295dff',
+      ratio: 'perfect-fourth',
+      mode: 'light',
+      density: 'comfortable',
+      motion: 'snappy',
+      shape: 'soft',
+      elevation: 'subtle',
+      typography: 'editorial',
+      surfaceChroma: 'neutral'
+    },
+    fonts: {
+      display: TYPOGRAPHY_PROFILES.editorial.display,
+      body: TYPOGRAPHY_PROFILES.editorial.body,
+      mono: TYPOGRAPHY_PROFILES.editorial.mono
+    }
+  },
+  {
+    id: 'linen',
+    name: 'Linen',
+    tagline: 'Quiet architectural documentation: warm bronze & parchment, understated contrast, calm major-second rhythm.',
+    badge: 'calm · warm',
+    seed: {
+      color: '#8a6f47',
+      ratio: 'major-second',
+      mode: 'light',
+      density: 'comfortable',
+      motion: 'calm',
+      shape: 'soft',
+      elevation: 'flat',
+      typography: 'classic',
+      surfaceChroma: 'warm'
+    },
+    fonts: {
+      display: TYPOGRAPHY_PROFILES.classic.display,
+      body: TYPOGRAPHY_PROFILES.classic.body,
+      mono: TYPOGRAPHY_PROFILES.classic.mono
+    }
+  }
+];
+
+/** Finds one of the 8 curated design system archetype presets by id. */
+export function getThemeArchetypePreset(id: string): ThemeArchetypePreset | undefined {
+  return THEME_ARCHETYPE_PRESETS.find((preset) => preset.id === id.trim().toLowerCase());
+}
 
 /** Names a theme and supplies its color, scale, density, and motion inputs. */
 export type CreateThemeOptions = {
@@ -186,6 +460,46 @@ export function createTheme({ name, seed: inputSeed, gamut = 'srgb', highContras
         ]
     : [];
 
+  const surfaceChroma: ThemeSurfaceChroma | undefined = seed.surfaceChroma;
+  const surfaceChromaOverrides: Array<[string, string]> = (() => {
+    if (!surfaceChroma || highContrast) return [];
+    const hue = surfaceChroma === 'warm' ? 76 : surfaceChroma === 'tinted' ? seedHue : 255;
+    const chroma =
+      surfaceChroma === 'neutral'
+        ? 0.002
+        : surfaceChroma === 'warm'
+          ? isDark
+            ? 0.014
+            : 0.016
+          : isDark
+            ? 0.028
+            : 0.018;
+    const surf = makeColor(isDark ? 0.145 : 0.982, chroma, hue, gamut);
+    const surfDim = makeColor(isDark ? 0.112 : 0.946, chroma * 1.15, hue, gamut);
+    const surfBright = makeColor(isDark ? 0.205 : 0.996, chroma * 0.85, hue, gamut);
+    const surfContainer = makeColor(isDark ? 0.182 : 0.96, chroma, hue, gamut);
+    const surfHigh = makeColor(isDark ? 0.24 : 0.932, chroma * 1.1, hue, gamut);
+    const surfHighest = makeColor(isDark ? 0.285 : 0.902, chroma * 1.15, hue, gamut);
+    const onSurf = makeColor(isDark ? 0.955 : 0.155, chroma * 0.5, hue, gamut);
+    const onSurfVar = makeColor(isDark ? 0.78 : 0.42, chroma * 0.65, hue, gamut);
+    const outlineCol = makeColor(isDark ? 0.42 : 0.64, chroma * 0.9, hue, gamut);
+    const outlineVar = makeColor(isDark ? 0.29 : 0.84, chroma * 0.7, hue, gamut);
+    return [
+      ['surface', colorValue(surf, gamut)],
+      ['surface-dim', colorValue(surfDim, gamut)],
+      ['surface-bright', colorValue(surfBright, gamut)],
+      ['surface-lowest', colorValue(isDark ? surfDim : surfBright, gamut)],
+      ['surface-low', colorValue(surf, gamut)],
+      ['surface-container', colorValue(surfContainer, gamut)],
+      ['surface-high', colorValue(surfHigh, gamut)],
+      ['surface-highest', colorValue(surfHighest, gamut)],
+      ['on-surface', colorValue(onSurf, gamut)],
+      ['on-surface-variant', colorValue(onSurfVar, gamut)],
+      ['outline', colorValue(outlineCol, gamut)],
+      ['outline-variant', colorValue(outlineVar, gamut)]
+    ];
+  })();
+
   const color: ThemeFamily = Object.fromEntries([
     ...STOPS.flatMap((stop) => [
       [`primary-${stop}`, colorValue(optimized.tonal[stop], gamut)],
@@ -200,8 +514,68 @@ export function createTheme({ name, seed: inputSeed, gamut = 'srgb', highContras
     ...makeTintPair('error', 26, 0.12),
     ...vizEntries,
     ...interactiveAndPolarityTokens,
+    ...surfaceChromaOverrides,
     ...highContrastOverrides
   ]);
+
+  const shapePreset: ThemeShapePreset | undefined = seed.shape;
+  const radiusFamily: ThemeFamily =
+    shapePreset === 'sharp'
+      ? { sm: '0px', md: '0px', lg: '0px', pill: '0px' }
+      : shapePreset === 'crisp'
+        ? { sm: '2px', md: '4px', lg: '6px', pill: '999px' }
+        : shapePreset === 'pill'
+          ? { sm: '0.875rem', md: '1.25rem', lg: '1.75rem', pill: '999px' }
+          : {
+              sm: scaleValue(spacing.scale, '2xs', '0.5rem'),
+              md: scaleValue(spacing.scale, 'xs', '0.75rem'),
+              lg: scaleValue(spacing.scale, 'sm', '1rem'),
+              pill: '999px'
+            };
+
+  const elevationPreset: ThemeElevationPreset | undefined = seed.elevation;
+  const primaryColorStr = String(color.primary ?? optimized.seedHex);
+  const hardInk = isDark ? primaryColorStr : String(color['on-surface'] ?? '#0f172a');
+  const elevationFamily: ThemeFamily =
+    elevationPreset === 'flat'
+      ? { sm: 'none', md: 'none', lg: 'none' }
+      : elevationPreset === 'hard'
+        ? {
+            sm: `2px 2px 0px ${hardInk}`,
+            md: `4px 4px 0px ${hardInk}`,
+            lg: `6px 6px 0px ${hardInk}`
+          }
+        : elevationPreset === 'glow'
+          ? {
+              sm: `0 0 0 1px color-mix(in oklch, ${primaryColorStr} 28%, transparent), 0 4px 16px -4px color-mix(in oklch, ${primaryColorStr} 30%, transparent)`,
+              md: `0 0 0 1px color-mix(in oklch, ${primaryColorStr} 34%, transparent), 0 10px 30px -6px color-mix(in oklch, ${primaryColorStr} 36%, transparent)`,
+              lg: `0 0 0 1px color-mix(in oklch, ${primaryColorStr} 42%, transparent), 0 18px 46px -8px color-mix(in oklch, ${primaryColorStr} 44%, transparent)`
+            }
+          : {
+              sm: '0 1px 2px rgba(0, 0, 0, 0.04)',
+              md: '0 4px 6px rgba(0, 0, 0, 0.05), 0 2px 4px rgba(0, 0, 0, 0.04)',
+              lg: '0 10px 15px rgba(0, 0, 0, 0.06), 0 4px 6px rgba(0, 0, 0, 0.04)'
+            };
+
+  const typoProfile = seed.typography ? TYPOGRAPHY_PROFILES[seed.typography] : undefined;
+  const typeFamily: ThemeFamily = {
+    ...familyFromScale(typography.scale),
+    ...(typoProfile
+      ? {
+          'font-display': typoProfile.display,
+          'font-body': typoProfile.body,
+          'font-mono': typoProfile.mono
+        }
+      : {}),
+    'leading-tight': typoProfile?.leadingTight ?? '1.1',
+    'leading-normal': typoProfile?.leadingNormal ?? '1.55',
+    'leading-relaxed': typoProfile?.leadingRelaxed ?? '1.7',
+    'tracking-tight': typoProfile?.trackingTight ?? '-0.03em',
+    'tracking-normal': typoProfile?.trackingNormal ?? '0em',
+    'tracking-wide': typoProfile?.trackingWide ?? '0.06em',
+    'measure-narrow': '45ch',
+    'measure-prose': '65ch'
+  };
 
   return {
     name,
@@ -217,28 +591,9 @@ export function createTheme({ name, seed: inputSeed, gamut = 'srgb', highContras
     families: {
       color,
       space: familyFromScale(spacing.scale),
-      type: {
-        ...familyFromScale(typography.scale),
-        'leading-tight': '1.1',
-        'leading-normal': '1.55',
-        'leading-relaxed': '1.7',
-        'tracking-tight': '-0.03em',
-        'tracking-normal': '0em',
-        'tracking-wide': '0.06em',
-        'measure-narrow': '45ch',
-        'measure-prose': '65ch'
-      },
-      radius: {
-        sm: scaleValue(spacing.scale, '2xs', '0.5rem'),
-        md: scaleValue(spacing.scale, 'xs', '0.75rem'),
-        lg: scaleValue(spacing.scale, 'sm', '1rem'),
-        pill: '999px'
-      },
-      elevation: {
-        sm: '0 1px 2px rgba(0, 0, 0, 0.04)',
-        md: '0 4px 6px rgba(0, 0, 0, 0.05), 0 2px 4px rgba(0, 0, 0, 0.04)',
-        lg: '0 10px 15px rgba(0, 0, 0, 0.06), 0 4px 6px rgba(0, 0, 0, 0.04)'
-      },
+      type: typeFamily,
+      radius: radiusFamily,
+      elevation: elevationFamily,
       motion: {
         preset: seed.motion,
         ...motionDurations,
@@ -247,7 +602,12 @@ export function createTheme({ name, seed: inputSeed, gamut = 'srgb', highContras
       state: {
         mode: seed.mode,
         density: seed.density,
-        contrastProfile: seed.contrastProfile ?? 'default'
+        contrastProfile: seed.contrastProfile ?? 'default',
+        ...(seed.shape ? { shape: seed.shape } : {}),
+        ...(seed.elevation ? { elevation: seed.elevation } : {}),
+        ...(seed.typography ? { typography: seed.typography } : {}),
+        ...(seed.surfaceChroma ? { surfaceChroma: seed.surfaceChroma } : {}),
+        'border-width': elevationPreset === 'hard' || shapePreset === 'sharp' ? '2px' : '1px'
       }
     },
     aliases: {
