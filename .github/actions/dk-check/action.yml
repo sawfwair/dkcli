@@ -1,0 +1,48 @@
+name: 'DesignKit Check'
+description: 'Verify DesignKit mathematical component proofs, CSS APCA/dark-mode audits, theme diffs, and optional rendered Chrome checks.'
+inputs:
+  project:
+    description: 'Path to dk.project.json'
+    required: false
+    default: 'dk.project.json'
+  css:
+    description: 'Optional CSS file to audit for APCA contrast and dark-mode hazards'
+    required: false
+    default: ''
+  rendered-url:
+    description: 'Optional running URL for sandboxed Chrome rendered checks (Light + Dark + Mobile + Desktop)'
+    required: false
+    default: ''
+  rendered-routes:
+    description: 'Comma-separated routes to audit when rendered-url is set'
+    required: false
+    default: '/'
+  strict:
+    description: 'Fail the workflow if any mathematical, CSS, or rendered check fails'
+    required: false
+    default: 'true'
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Run DesignKit mathematical & CSS check
+      shell: bash
+      run: |
+        ARGS=(check --input="${{ inputs.project }}" --format=github)
+        if [ -n "${{ inputs.css }}" ]; then
+          ARGS+=(--css="${{ inputs.css }}")
+        fi
+        if [ "${{ inputs.strict }}" = "true" ]; then
+          ARGS+=(--strict)
+        fi
+        npx --yes @dkcli/cli "${ARGS[@]}"
+
+    - name: Run DesignKit rendered Chrome audit (optional)
+      if: ${{ inputs.rendered-url != '' }}
+      shell: bash
+      run: |
+        ARGS=(check --rendered --url="${{ inputs.rendered-url }}" --routes="${{ inputs.rendered-routes }}" --modes=light,dark --format=markdown)
+        if [ "${{ inputs.strict }}" = "true" ]; then
+          ARGS+=(--strict)
+        fi
+        npx --yes @dkcli/cli "${ARGS[@]}" | tee -a "$GITHUB_STEP_SUMMARY"

@@ -20,6 +20,8 @@ export type CreateThemeOptions = {
   name: string;
   seed: ThemeSeed;
   gamut?: Gamut;
+  /** Compile a high-contrast variant (`prefers-contrast: more`) with maximum APCA legibility and stronger outlines. */
+  highContrast?: boolean;
 };
 
 const MOTION_DURATIONS: Record<string, { fast: string; normal: string; slow: string }> = {
@@ -54,7 +56,7 @@ function scaleValue(scale: FluidScaleStep[], name: string, fallback: string): st
 }
 
 /** Compiles token families and semantic aliases from a theme seed. */
-export function createTheme({ name, seed: inputSeed, gamut = 'srgb' }: CreateThemeOptions): ThemeContract {
+export function createTheme({ name, seed: inputSeed, gamut = 'srgb', highContrast = false }: CreateThemeOptions): ThemeContract {
   const seed = { ...inputSeed };
   const motionDurations = Object.hasOwn(MOTION_DURATIONS, seed.motion)
     ? MOTION_DURATIONS[seed.motion]
@@ -106,9 +108,10 @@ export function createTheme({ name, seed: inputSeed, gamut = 'srgb' }: CreateThe
     hue: number,
     chroma: number
   ): Array<[string, string]> => {
-    const tintColor = makeColor(isDark ? 0.25 : 0.94, isDark ? chroma * 0.75 : chroma * 0.5, hue, gamut);
+    const tintL = highContrast ? (isDark ? 0.16 : 0.96) : (isDark ? 0.25 : 0.94);
+    const tintColor = makeColor(tintL, isDark ? chroma * 0.75 : chroma * 0.5, hue, gamut);
     const tintValue = colorValue(tintColor, gamut);
-    const onTint = autoContrastAPCA(tintColor.hex);
+    const onTint = highContrast ? (isDark ? '#ffffff' : '#0a0d14') : autoContrastAPCA(tintColor.hex);
     return [
       [`${namePrefix}-tint`, tintValue],
       [`on-${namePrefix}-tint`, onTint]
@@ -118,24 +121,70 @@ export function createTheme({ name, seed: inputSeed, gamut = 'srgb' }: CreateThe
   const vizHues = [0, 62, 138, 198, 258, 314].map((offset) => (seedHue + offset) % 360);
   const vizEntries: Array<[string, string]> = vizHues.map((hue, index) => [
     `viz-${index + 1}`,
-    colorValue(makeColor(isDark ? 0.72 : 0.54, 0.145, hue, gamut), gamut)
+    colorValue(makeColor(isDark ? (highContrast ? 0.8 : 0.72) : (highContrast ? 0.44 : 0.54), 0.145, hue, gamut), gamut)
   ]);
 
   const elevationSurfaces: Array<[string, string]> = isDark
     ? [
-        ['surface-lowest', colorValue(optimized.neutral[950], gamut)],
-        ['surface-low', colorValue(optimized.neutral[900], gamut)],
-        ['surface-container', colorValue(optimized.neutral[800], gamut)],
-        ['surface-high', colorValue(optimized.neutral[700], gamut)],
-        ['surface-highest', colorValue(optimized.neutral[600], gamut)]
+        ['surface-lowest', highContrast ? '#05070b' : colorValue(optimized.neutral[950], gamut)],
+        ['surface-low', highContrast ? '#0b0f17' : colorValue(optimized.neutral[900], gamut)],
+        ['surface-container', highContrast ? '#131926' : colorValue(optimized.neutral[800], gamut)],
+        ['surface-high', highContrast ? '#1c2436' : colorValue(optimized.neutral[700], gamut)],
+        ['surface-highest', highContrast ? '#28334a' : colorValue(optimized.neutral[600], gamut)]
       ]
     : [
         ['surface-lowest', '#ffffff'],
-        ['surface-low', colorValue(optimized.neutral[50], gamut)],
-        ['surface-container', colorValue(optimized.neutral[100], gamut)],
-        ['surface-high', colorValue(optimized.neutral[200], gamut)],
-        ['surface-highest', colorValue(optimized.neutral[300], gamut)]
+        ['surface-low', highContrast ? '#ffffff' : colorValue(optimized.neutral[50], gamut)],
+        ['surface-container', highContrast ? '#f4f6fa' : colorValue(optimized.neutral[100], gamut)],
+        ['surface-high', highContrast ? '#e5e9f0' : colorValue(optimized.neutral[200], gamut)],
+        ['surface-highest', highContrast ? '#d4dbe6' : colorValue(optimized.neutral[300], gamut)]
       ];
+
+  const selectedBgColor = makeColor(isDark ? 0.29 : 0.91, isDark ? 0.085 : 0.045, seedHue, gamut);
+  const inverseSurfaceColor = isDark ? optimized.neutral[50] : optimized.neutral[900];
+  const inversePrimaryColor = isDark ? optimized.tonal[600] : optimized.tonal[300];
+  const focusRingColor = makeColor(isDark ? 0.78 : 0.48, 0.18, seedHue, gamut);
+  const disabledBgColor = isDark ? optimized.neutral[800] : optimized.neutral[200];
+  const disabledFgColor = isDark ? optimized.neutral[400] : optimized.neutral[500];
+  const disabledBorderColor = isDark ? optimized.neutral[700] : optimized.neutral[300];
+
+  const interactiveAndPolarityTokens: Array<[string, string]> = [
+    ['focus-ring', colorValue(focusRingColor, gamut)],
+    ['scrim', isDark ? 'rgba(0, 0, 0, 0.72)' : 'rgba(15, 23, 42, 0.48)'],
+    ['backdrop', isDark ? 'rgba(7, 10, 18, 0.82)' : 'rgba(255, 255, 255, 0.76)'],
+    ['inverse-surface', colorValue(inverseSurfaceColor, gamut)],
+    ['inverse-on-surface', autoContrastAPCA(inverseSurfaceColor.hex)],
+    ['inverse-primary', colorValue(inversePrimaryColor, gamut)],
+    ['disabled-bg', colorValue(disabledBgColor, gamut)],
+    ['disabled-fg', colorValue(disabledFgColor, gamut)],
+    ['disabled-border', colorValue(disabledBorderColor, gamut)],
+    ['hover-overlay', isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.05)'],
+    ['active-overlay', isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(15, 23, 42, 0.1)'],
+    ['selected-bg', colorValue(selectedBgColor, gamut)],
+    ['on-selected-bg', autoContrastAPCA(selectedBgColor.hex)]
+  ];
+
+  const highContrastOverrides: Array<[string, string]> = highContrast
+    ? isDark
+      ? [
+          ['surface', '#06080d'],
+          ['surface-dim', '#030407'],
+          ['surface-bright', '#111622'],
+          ['on-surface', '#ffffff'],
+          ['outline', '#94a3b8'],
+          ['primary', colorValue(makeColor(0.84, 0.13, seedHue, gamut), gamut)],
+          ['on-primary', '#050811']
+        ]
+      : [
+          ['surface', '#ffffff'],
+          ['surface-dim', '#f1f4f9'],
+          ['surface-bright', '#ffffff'],
+          ['on-surface', '#090c12'],
+          ['outline', '#334155'],
+          ['primary', colorValue(makeColor(0.36, 0.19, seedHue, gamut), gamut)],
+          ['on-primary', '#ffffff']
+        ]
+    : [];
 
   const color: ThemeFamily = Object.fromEntries([
     ...STOPS.flatMap((stop) => [
@@ -149,7 +198,9 @@ export function createTheme({ name, seed: inputSeed, gamut = 'srgb' }: CreateThe
     ...makeTintPair('success', 152, 0.11),
     ...makeTintPair('warning', 78, 0.11),
     ...makeTintPair('error', 26, 0.12),
-    ...vizEntries
+    ...vizEntries,
+    ...interactiveAndPolarityTokens,
+    ...highContrastOverrides
   ]);
 
   return {
@@ -166,7 +217,17 @@ export function createTheme({ name, seed: inputSeed, gamut = 'srgb' }: CreateThe
     families: {
       color,
       space: familyFromScale(spacing.scale),
-      type: familyFromScale(typography.scale),
+      type: {
+        ...familyFromScale(typography.scale),
+        'leading-tight': '1.1',
+        'leading-normal': '1.55',
+        'leading-relaxed': '1.7',
+        'tracking-tight': '-0.03em',
+        'tracking-normal': '0em',
+        'tracking-wide': '0.06em',
+        'measure-narrow': '45ch',
+        'measure-prose': '65ch'
+      },
       radius: {
         sm: scaleValue(spacing.scale, '2xs', '0.5rem'),
         md: scaleValue(spacing.scale, 'xs', '0.75rem'),

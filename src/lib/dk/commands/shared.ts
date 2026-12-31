@@ -21,6 +21,8 @@ import { isRecord, readJsonResponse } from '../../json-boundary.ts';
 
 export type OutputFormat =
   | 'css'
+  | 'css-bundle'
+  | 'diff'
   | 'json'
   | 'tailwind'
   | 'dtcg'

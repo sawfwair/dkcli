@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  buildFigmaPushPayload,
   createTheme,
+  diffFigmaVariables,
   diffThemes,
   emitThemeCss,
   emitThemeDtcg,
@@ -10,6 +12,7 @@ import {
   emitThemeTailwind,
   emitThemeTs,
   formatThemeDiff,
+  parseFigmaVariables,
   parseThemeDtcgOverrides
 } from './index.ts';
 
@@ -194,5 +197,61 @@ describe('@dkcli/tokens modern emitters', () => {
       expect(darkTheme.families.color[token]).toBeDefined();
     }
     expect(lightTheme.families.color['primary-tint']).not.toBe(darkTheme.families.color['primary-tint']);
+  });
+
+  it('emits interactive state/polarity tokens, high-contrast media blocks, density overrides, container utilities, and DTCG typography composites', () => {
+    for (const token of [
+      'focus-ring',
+      'scrim',
+      'backdrop',
+      'inverse-surface',
+      'inverse-on-surface',
+      'disabled-bg',
+      'disabled-fg',
+      'hover-overlay',
+      'active-overlay',
+      'selected-bg',
+      'on-selected-bg'
+    ]) {
+      expect(lightTheme.families.color[token]).toBeDefined();
+      expect(darkTheme.families.color[token]).toBeDefined();
+    }
+
+    const hcLight = createTheme({ name: 'HC Light', seed: lightTheme.seed, highContrast: true });
+    const hcDark = createTheme({ name: 'HC Dark', seed: darkTheme.seed, highContrast: true });
+    const css = emitThemeCss(lightTheme, {
+      colorFormat: 'oklch',
+      darkTheme,
+      darkMode: 'attribute',
+      highContrastLightTheme: hcLight,
+      highContrastDarkTheme: hcDark,
+      emitDensityOverrides: true,
+      emitContainerUtilities: true
+    });
+    expect(css).toContain('@media (prefers-contrast: more)');
+    expect(css).toContain('[data-density="compact"]');
+    expect(css).toContain('[data-density="spacious"]');
+    expect(css).toContain('@container (min-width: 44rem)');
+    expect(css).toContain('.dk-type-display');
+
+    const dtcg = JSON.parse(emitThemeDtcg(lightTheme));
+    expect(dtcg.typography.$type).toBe('typography');
+    expect(dtcg.typography.body.$value.fontSize).toBe('{type.base}');
+  });
+
+  it('supports bidirectional Figma Variables parse, diff, and REST push payloads', () => {
+    const exported = emitThemeFigmaVariables(lightTheme, { darkTheme });
+    const parsed = parseFigmaVariables(exported);
+    expect(parsed.collectionName).toBe(lightTheme.name);
+    expect(parsed.variableCount).toBeGreaterThan(20);
+    expect(parsed.extractedSeed).toMatch(/^#[0-9a-f]{6}$/);
+
+    const syncDiff = diffFigmaVariables(exported, lightTheme, darkTheme);
+    expect(syncDiff.lightDiff.summary.pass).toBe(true);
+
+    const pushPayload = buildFigmaPushPayload(lightTheme, { darkTheme });
+    expect(pushPayload.variableCollections).toHaveLength(1);
+    expect(pushPayload.variables.length).toBeGreaterThan(20);
+    expect(pushPayload.variableModeValues.length).toBeGreaterThan(40);
   });
 });

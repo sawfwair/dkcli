@@ -12,6 +12,7 @@ import {
   audit,
   compileProjectComponentFixtures,
   emitComponentsCss,
+  emitStandaloneCssBundle,
   projectIdentity,
   qualificationProjectInput,
   validateQualificationOptions,
@@ -55,6 +56,8 @@ import {
   type OutputFormat,
   type ProofCommandResult
 } from './shared.ts';
+import { writeAiOnboardingFiles } from './ecosystem.ts';
+import { renderRenderedCheckCommand } from './rendered-check.ts';
 
 const COMMANDS_DIR = path.dirname(fileURLToPath(import.meta.url));
 function findWorkspaceRoot(startDir: string): string {
@@ -757,6 +760,7 @@ export async function renderInit(flags: FlagMap, io: CliIO): Promise<string> {
 
   const json = formatJson(checked.project);
   await io.writeFile(resolvedPath, `${json}\n`);
+  const aiFiles = flags.ai === true ? await writeAiOnboardingFiles(checked.project, outputFile, io) : [];
   if (format === 'json') {
     return json;
   }
@@ -765,7 +769,8 @@ export async function renderInit(flags: FlagMap, io: CliIO): Promise<string> {
     `Created ${outputFile}`,
     `Project: ${name} (${id})`,
     `Identity: ${identity}`,
-    `Next: dk build --input=${outputFile} --format=tailwind`
+    ...(aiFiles.length > 0 ? [`AI onboarding files: ${aiFiles.join(', ')}`] : []),
+    `Next: dk build --input=${outputFile} --format=tailwind --dark --high-contrast`
   ].join('\n');
 }
 
@@ -776,12 +781,12 @@ export async function renderBuild(flags: FlagMap, io: CliIO): Promise<string> {
   const format = resolveFormat(
     flags,
     'css',
-    ['css', 'tailwind', 'dtcg', 'ts', 'figma', 'json', 'html'],
+    ['css', 'css-bundle', 'tailwind', 'dtcg', 'ts', 'figma', 'json', 'html'],
     'build'
   );
   const project = await readProject(flags, io, 'build');
   const theme = createProjectTheme(project.theme);
-  const includeDark = flags.dark === true;
+  const includeDark = flags.dark === true || format === 'css-bundle';
   const darkTheme = includeDark
     ? createProjectTheme({
         ...project.theme,
@@ -789,22 +794,30 @@ export async function renderBuild(flags: FlagMap, io: CliIO): Promise<string> {
         seed: { ...project.theme.seed, mode: project.theme.seed.mode === 'dark' ? 'light' : 'dark' }
       })
     : undefined;
+  const includeHighContrast = flags['high-contrast'] === true || format === 'css-bundle';
+  const highContrastLightTheme = includeHighContrast
+    ? createTheme({ name: `${project.theme.name} High Contrast`, seed: project.theme.seed, highContrast: true })
+    : undefined;
+  const highContrastDarkTheme =
+    includeHighContrast && darkTheme
+      ? createTheme({ name: `${project.theme.name} Dark High Contrast`, seed: darkTheme.seed, highContrast: true })
+      : undefined;
 
   const colorFormatFlag = getStringFlag(flags, 'color-format');
   if (colorFormatFlag && colorFormatFlag !== 'hex' && colorFormatFlag !== 'oklch') {
     fail(`Unsupported --color-format "${colorFormatFlag}". Use hex or oklch.`, 'build');
   }
-  const colorFormat = (colorFormatFlag ?? (format === 'tailwind' ? 'oklch' : 'hex')) as ThemeCssColorFormat;
+  const colorFormat = (colorFormatFlag ?? (format === 'tailwind' || format === 'css-bundle' ? 'oklch' : 'hex')) as ThemeCssColorFormat;
 
-  const darkModeFlag = getStringFlag(flags, 'dark-mode') ?? 'light-dark';
+  const darkModeFlag = getStringFlag(flags, 'dark-mode') ?? (format === 'css-bundle' ? 'attribute' : 'light-dark');
   if (!['attribute', 'media', 'light-dark'].includes(darkModeFlag)) {
     fail(`Unsupported --dark-mode "${darkModeFlag}". Use attribute, media, or light-dark.`, 'build');
   }
   const darkMode = darkModeFlag as ThemeCssDarkMode;
 
-  const includeComponents = flags.components === true;
-  if (includeComponents && format !== 'css' && format !== 'tailwind') {
-    fail('Option --components is only supported with --format=css or --format=tailwind.', 'build');
+  const includeComponents = flags.components === true || format === 'css-bundle';
+  if (includeComponents && format !== 'css' && format !== 'css-bundle' && format !== 'tailwind') {
+    fail('Option --components is only supported with --format=css, --format=css-bundle, or --format=tailwind.', 'build');
   }
 
   let output: string;
@@ -825,7 +838,11 @@ export async function renderBuild(flags: FlagMap, io: CliIO): Promise<string> {
       colorFormat,
       darkTheme,
       darkMode,
-      oklchFallback: flags['oklch-fallback'] === true
+      oklchFallback: flags['oklch-fallback'] === true,
+      highContrastLightTheme,
+      highContrastDarkTheme,
+      emitDensityOverrides: flags['density-overrides'] === true || format === 'css-bundle',
+      emitContainerUtilities: flags['container-utilities'] === true || format === 'css-bundle'
     });
   }
 
@@ -837,7 +854,9 @@ export async function renderBuild(flags: FlagMap, io: CliIO): Promise<string> {
     const darkComponentsCss = darkTheme
       ? `\n\n${emitComponentsCss(specs, darkTheme, { scopeSelector: '[data-theme="dark"]' })}`
       : '';
-    output = `${output}\n\n${lightComponentsCss}${darkComponentsCss}`;
+    output = format === 'css-bundle'
+      ? emitStandaloneCssBundle(output, `${lightComponentsCss}${darkComponentsCss}`)
+      : `${output}\n\n${lightComponentsCss}${darkComponentsCss}`;
   }
 
   const outputFile = getStringFlag(flags, 'output');
@@ -954,7 +973,10 @@ export async function renderPreview(flags: FlagMap, io: CliIO): Promise<string> 
 }
 
 export async function renderCheck(flags: FlagMap, io: CliIO): Promise<ProofCommandResult> {
-  const format = resolveFormat(flags, 'text', ['text', 'json', 'github'], 'check');
+  const format = resolveFormat(flags, 'text', ['text', 'json', 'markdown', 'github'], 'check');
+  if (flags.rendered === true || getStringFlag(flags, 'url')) {
+    return renderRenderedCheckCommand(flags, format as 'text' | 'json' | 'markdown' | 'github');
+  }
   const inputFile = getStringFlag(flags, 'input') ?? (await discoverProjectFile(io)) ?? 'dk.project.json';
   const project = await readProject(flags, io, 'check');
   const projectReport = await buildProjectMathReport(project);

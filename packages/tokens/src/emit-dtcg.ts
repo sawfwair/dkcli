@@ -1,8 +1,16 @@
 import type { ThemeContract, ThemeTokenValue } from '@dkcli/core';
 import { assertThemeExportable } from './validate-export.ts';
 
+export type DtcgTypographyValue = {
+  fontFamily: string;
+  fontSize: string;
+  fontWeight: number;
+  lineHeight: string | number;
+  letterSpacing: string;
+};
+
 export type DtcgToken = {
-  $value: string | number;
+  $value: string | number | DtcgTypographyValue;
   $type?: string;
   $description?: string;
 };
@@ -78,6 +86,68 @@ export function emitThemeDtcg(contract: ThemeContract): string {
     };
   }
   root.alias = aliasGroup;
+
+  const fontBody = String(contract.families.type['font-body'] ?? 'system-ui, sans-serif');
+  const fontDisplay = String(contract.families.type['font-display'] ?? fontBody);
+  const fontMono = String(contract.families.type['font-mono'] ?? 'ui-monospace, monospace');
+  root.typography = {
+    $type: 'typography',
+    $description: 'Composite semantic typography styles',
+    display: {
+      $value: {
+        fontFamily: fontDisplay,
+        fontSize: '{type.3xl}',
+        fontWeight: 400,
+        lineHeight: 1.08,
+        letterSpacing: '-0.03em'
+      }
+    },
+    headline: {
+      $value: {
+        fontFamily: fontDisplay,
+        fontSize: '{type.2xl}',
+        fontWeight: 500,
+        lineHeight: 1.15,
+        letterSpacing: '-0.02em'
+      }
+    },
+    title: {
+      $value: {
+        fontFamily: fontBody,
+        fontSize: '{type.lg}',
+        fontWeight: 600,
+        lineHeight: 1.3,
+        letterSpacing: '-0.01em'
+      }
+    },
+    body: {
+      $value: {
+        fontFamily: fontBody,
+        fontSize: '{type.base}',
+        fontWeight: 400,
+        lineHeight: 1.55,
+        letterSpacing: '0em'
+      }
+    },
+    label: {
+      $value: {
+        fontFamily: fontBody,
+        fontSize: '{type.sm}',
+        fontWeight: 600,
+        lineHeight: 1.3,
+        letterSpacing: '0.01em'
+      }
+    },
+    code: {
+      $value: {
+        fontFamily: fontMono,
+        fontSize: '{type.sm}',
+        fontWeight: 500,
+        lineHeight: 1.5,
+        letterSpacing: '0em'
+      }
+    }
+  };
 
   return JSON.stringify(root, null, 2);
 }

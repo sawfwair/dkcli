@@ -25,6 +25,14 @@ export type EmitThemeCssOptions = {
   darkSelector?: string;
   /** Emit an `@supports (color: oklch(0 0 0))` progressive enhancement block with OKLCH colors. */
   oklchFallback?: boolean;
+  /** Optional high-contrast light theme emitted under `@media (prefers-contrast: more)`. */
+  highContrastLightTheme?: ThemeContract;
+  /** Optional high-contrast dark theme emitted under `@media (prefers-contrast: more)`. */
+  highContrastDarkTheme?: ThemeContract;
+  /** Emit `[data-density="compact|comfortable|spacious"]` spacing and control overrides. */
+  emitDensityOverrides?: boolean;
+  /** Emit `@container` layout primitives and semantic typography utility classes. */
+  emitContainerUtilities?: boolean;
 };
 
 function formatColorToken(value: string | number, format: ThemeCssColorFormat): string {
@@ -199,6 +207,77 @@ export function emitThemeCss(contract: ThemeContract, options: EmitThemeCssOptio
       }
     }
     lines.push('}');
+  }
+
+  if (options.highContrastLightTheme) {
+    assertThemeExportable(options.highContrastLightTheme);
+    const hcLightDiff = emitDarkDiffLines(contract, options.highContrastLightTheme, colorFormat);
+    if (hcLightDiff.length > 0) {
+      lines.push('');
+      lines.push('@media (prefers-contrast: more) {');
+      lines.push(`  ${selector} {`);
+      lines.push(...hcLightDiff.map((line) => `  ${line}`));
+      lines.push('  }');
+      if (options.highContrastDarkTheme && darkTheme) {
+        assertThemeExportable(options.highContrastDarkTheme);
+        const hcDarkDiff = emitDarkDiffLines(darkTheme, options.highContrastDarkTheme, colorFormat);
+        if (hcDarkDiff.length > 0) {
+          lines.push(`  ${darkSelector} {`);
+          lines.push(...hcDarkDiff.map((line) => `  ${line}`));
+          lines.push('  }');
+        }
+      }
+      lines.push('}');
+    }
+  } else if (options.highContrastDarkTheme && darkTheme) {
+    assertThemeExportable(options.highContrastDarkTheme);
+    const hcDarkDiff = emitDarkDiffLines(darkTheme, options.highContrastDarkTheme, colorFormat);
+    if (hcDarkDiff.length > 0) {
+      lines.push('');
+      lines.push('@media (prefers-contrast: more) {');
+      lines.push(`  ${darkSelector} {`);
+      lines.push(...hcDarkDiff.map((line) => `  ${line}`));
+      lines.push('  }');
+      lines.push('}');
+    }
+  }
+
+  if (options.emitDensityOverrides) {
+    lines.push('');
+    lines.push('[data-density="compact"] {');
+    lines.push('  --state-density: compact;');
+    lines.push('  --control-height: 2.25rem;');
+    lines.push('  --space-sm: 0.5rem;');
+    lines.push('  --space-md: 0.75rem;');
+    lines.push('  --space-lg: 1rem;');
+    lines.push('}');
+    lines.push('');
+    lines.push('[data-density="comfortable"] {');
+    lines.push('  --state-density: comfortable;');
+    lines.push('  --control-height: 2.75rem;');
+    lines.push('}');
+    lines.push('');
+    lines.push('[data-density="spacious"] {');
+    lines.push('  --state-density: spacious;');
+    lines.push('  --control-height: 3.25rem;');
+    lines.push('  --space-sm: 0.9rem;');
+    lines.push('  --space-md: 1.35rem;');
+    lines.push('  --space-lg: 1.85rem;');
+    lines.push('}');
+  }
+
+  if (options.emitContainerUtilities) {
+    lines.push('');
+    lines.push('.dk-container { container-type: inline-size; width: 100%; }');
+    lines.push('.dk-stack { display: flex; flex-direction: column; gap: var(--space-md, 1rem); }');
+    lines.push('.dk-grid-auto { display: grid; gap: var(--space-md, 1rem); grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }');
+    lines.push('@container (min-width: 44rem) { .dk-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-lg, 1.5rem); } }');
+    lines.push('.dk-type-display { font-size: var(--type-3xl, 2.5rem); line-height: var(--type-leading-tight, 1.1); letter-spacing: var(--type-tracking-tight, -0.03em); }');
+    lines.push('.dk-type-headline { font-size: var(--type-2xl, 2rem); line-height: 1.15; letter-spacing: -0.02em; }');
+    lines.push('.dk-type-title { font-size: var(--type-lg, 1.25rem); line-height: 1.3; font-weight: 600; }');
+    lines.push('.dk-type-body { font-size: var(--type-base, 1rem); line-height: var(--type-leading-normal, 1.55); max-width: var(--type-measure-prose, 65ch); }');
+    lines.push('.dk-type-label { font-size: var(--type-sm, 0.875rem); line-height: 1.3; font-weight: 600; letter-spacing: 0.01em; }');
+    lines.push('.dk-type-code { font-family: var(--type-font-mono, ui-monospace, monospace); font-size: 0.85em; }');
   }
 
   return lines.join('\n');

@@ -5,6 +5,9 @@ import { OPTICAL_TYPES, safePad } from './shared.ts';
 
 export const CLI_COMMANDS = [
   'init',
+  'add',
+  'import',
+  'figma',
   'build',
   'watch',
   'check',
@@ -35,10 +38,13 @@ export const CLI_COMMANDS = [
 ] as const;
 
 export const COMMAND_SUMMARIES: Record<(typeof CLI_COMMANDS)[number], string> = {
-  init: 'Scaffold a portable DesignKit theme project (dk.project.json)',
-  build: 'Emit CSS, Tailwind v4, W3C DTCG, TypeScript, Figma Variables, HTML, or JSON tokens',
+  init: 'Scaffold a portable DesignKit theme project (dk.project.json) and optional --ai agent setup',
+  add: 'Copy owned React, Svelte 5, or zero-JS HTML+CSS components into your project',
+  import: 'Ingest existing CSS, cluster near-duplicate colors, auto-fix APCA/dark mode, emit dk.project.json',
+  figma: 'Pull, diff, and push Figma Variables with perceptual ΔE & APCA regression checks',
+  build: 'Emit CSS, standalone CSS bundle, Tailwind v4, W3C DTCG, TypeScript, Figma, HTML, or JSON tokens',
   watch: 'Watch a theme project (and optional CSS) and rebuild/check on every save',
-  check: 'Verify a theme project and optional CSS audit (text, json, or github annotations)',
+  check: 'Verify a theme project, CSS audit, or rendered Chrome check (--rendered --url)',
   diff: 'Compare two theme projects or contracts with OKLCH ΔE and APCA regressions',
   preview: 'Generate a self-contained interactive HTML design system specimen',
   mcp: 'Run the Model Context Protocol (MCP) JSON-RPC server over stdio',
@@ -66,13 +72,13 @@ export const COMMAND_SUMMARIES: Record<(typeof CLI_COMMANDS)[number], string> = 
 };
 
 const COMMAND_GROUPS: Array<{ title: string; commands: ReadonlyArray<(typeof CLI_COMMANDS)[number]> }> = [
-  { title: 'Project workflow', commands: ['init', 'build', 'watch', 'check', 'diff', 'preview', 'project', 'components'] },
+  { title: 'Project workflow', commands: ['init', 'add', 'import', 'build', 'watch', 'check', 'diff', 'preview', 'project', 'components'] },
   {
     title: 'Foundations & motion',
     commands: ['palette', 'distinct', 'contrast', 'scale', 'text', 'typeset', 'linebreak', 'ease', 'jerk', 'optical', 'glass']
   },
   { title: 'Proof & layout analysis', commands: ['perfect', 'audit', 'layout', 'compose', 'target', 'saliency', 'future'] },
-  { title: 'Integrations', commands: ['mcp', 'cms'] }
+  { title: 'Integrations', commands: ['figma', 'mcp', 'cms'] }
 ];
 
 function renderMainHelp(): string {
@@ -118,8 +124,41 @@ Options:
   --density=<mode>        comfortable or compact (default: comfortable)
   --motion=<preset>       snappy, calm, expressive, or reduced (default: snappy)
   --output=<file>         Output file path (default: dk.project.json)
+  --ai                    Also scaffold .mcp.json, .agents/skills/designkit/SKILL.md, and .cursor/rules/designkit.mdc
   --force                 Overwrite an existing project file
   --json                  Print the created project JSON to stdout`,
+  add: `Copy owned React, Svelte 5, or zero-JS HTML+CSS components into your repo.
+
+Usage: dk add <component...> [options]
+
+Options:
+  --framework=<react|svelte|html> Target framework (default: react)
+  --out=<dir>                     Output directory (default: src/components/dk)
+  --css-out=<file>                Output path for compiled standalone CSS bundle
+  --input=<project.json>          Project file (auto-discovers dk.project.json)
+  --all                           Add all 38 shipped components
+  --dry-run                       Inspect generated files without writing to disk
+  --json                          Output JSON manifest`,
+  import: `Ingest an existing CSS stylesheet, cluster near-duplicate colors, auto-repair APCA contrast & dark-mode hazards, and emit a DesignKit project.
+
+Usage: dk import <styles.css> [options]
+
+Options:
+  --name=<name>                   Project name (default: "Imported DesignKit")
+  --output=<file>                 Write generated dk.project.json
+  --fix-out=<file>                Write auto-repaired CSS stylesheet
+  --cluster-threshold=<number>    ΔE2000 color clustering threshold (default: 3.5)
+  --format=<text|json|diff>       Output format (default: text)`,
+  figma: `Pull, diff, and push Figma Variables with perceptual ΔE and APCA regression checks.
+
+Usage: dk figma <pull|push> [options]
+
+Options:
+  --file=<vars.json>              Local Figma Variables JSON file (for pull)
+  --file-key=<key>                Figma file key for REST API pull/push (uses FIGMA_TOKEN)
+  --input=<project.json>          Project file (auto-discovers dk.project.json)
+  --output=<file>                 Write updated project (pull) or REST push payload (push)
+  --format=<text|json|markdown>   Output format`,
   build: `Compile a theme project and emit CSS, Tailwind v4 @theme, W3C DTCG JSON, TypeScript as const, Figma Variables JSON, HTML specimen, or DesignKit JSON.
 
 Usage: dk build [options]

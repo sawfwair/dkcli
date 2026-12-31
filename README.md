@@ -26,10 +26,12 @@ The following commands generate a design proof, a palette, a fluid scale, and a
 source CSS audit:
 
 ```bash
-dk perfect --seed "#D96F32" --ratio perfect-fourth --motion snappy
-dk palette "#D96F32" --harmony split-complementary --json
-dk scale --fluid --ratio perfect-fourth --base-min 15 --base-max 19
-dk audit --css CSS_FILE
+dk init --name "Northstar" --seed "#295dff" --ai
+dk add button card text-field --framework react
+dk import ./src/legacy.css --output dk.project.json --fix-out ./src/fixed.css
+dk build --format=css-bundle --output ./dist/designkit.css
+dk check --rendered --url http://localhost:5173 --routes /,/dashboard --strict
+dk figma push --output figma-variables.json
 ```
 
 Replace `CSS_FILE` with the path to a CSS file.
@@ -53,12 +55,12 @@ The following table groups the commands by purpose:
 
 | Family | Commands | Purpose |
 | --- | --- | --- |
-| Project workflow | `init`, `build`, `watch`, `check`, `diff`, `preview`, `project` | Scaffold, watch, emit CSS/Tailwind v4/DTCG/TS/Figma/HTML/component CSS, GitHub CI checks, diff themes, and qualify projects |
-| Proof | `perfect`, `contrast`, `target`, `audit` | Evaluate design constraints, audit source CSS (with nesting/`var()` resolution), and auto-fix contrast (`--fix`) |
+| Project workflow | `init`, `add`, `import`, `build`, `watch`, `check`, `diff`, `preview`, `project` | Scaffold (`--ai`), copy owned React/Svelte/HTML components (`dk add`), ingest & auto-fix legacy CSS (`dk import`), emit CSS/standalone bundle/Tailwind v4/DTCG/TS/Figma/HTML, run rendered Chrome & GitHub CI checks, diff themes |
+| Proof | `perfect`, `contrast`, `target`, `audit` | Evaluate design constraints, audit source CSS (with nesting/`var()` + dark-mode hazard detection), and auto-fix contrast (`--fix`) |
 | Foundations | `palette`, `distinct`, `scale`, `text`, `typeset`, `linebreak` | Generate color and type systems |
 | Motion | `ease`, `jerk` | Generate spring `linear()` and minimum-jerk motion curves |
 | Layout | `layout`, `compose`, `saliency`, `future` | Solve layout constraints and estimate composition metrics |
-| Components and integrations | `components`, `mcp`, `cms` | Verify recipes, run the Model Context Protocol (`dk mcp`) server, and manage DKCMS content |
+| Components and integrations | `components`, `figma`, `mcp`, `cms` | Verify recipes, bidirectional Figma Variables sync (`dk figma pull/push`), run the MCP (`dk mcp`) server, and manage DKCMS content |
 
 ## Author and qualify a theme
 

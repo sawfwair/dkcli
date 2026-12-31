@@ -10,6 +10,7 @@ import {
   renderWatch,
   runWatchPass
 } from './commands/components-project.ts';
+import { renderAdd, renderFigma, renderImport } from './commands/ecosystem.ts';
 import {
   renderContrast,
   renderDistinct,
@@ -97,6 +98,16 @@ export async function runCli(argv: string[], io: CliIO = createNodeIO()): Promis
         break;
       case 'preview':
         output = await renderPreview(flags, io);
+        break;
+      case 'add':
+        output = await renderAdd(flags, positional, io);
+        break;
+      case 'import':
+        output = await renderImport(flags, positional, io);
+        break;
+      case 'figma':
+        proof = await renderFigma(flags, positional, io);
+        output = proof.output;
         break;
       case 'project':
         proof = await renderProject(flags, positional, io);

@@ -53,8 +53,10 @@ export {
   serializeStateVarName
 } from './component-compiler.ts';
 export * from './compose.ts';
+export * from './component-templates.ts';
 export * from './css-safety.ts';
 export * from './design.ts';
+export * from './import-css.ts';
 export * from './interaction.ts';
 export * from './layout.ts';
 export * from './audit.ts';

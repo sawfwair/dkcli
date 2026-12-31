@@ -113,6 +113,9 @@ describe('cli', () => {
   it('lists every advertised tool command in help', () => {
     expect(CLI_COMMANDS).toEqual([
       'init',
+      'add',
+      'import',
+      'figma',
       'build',
       'watch',
       'check',

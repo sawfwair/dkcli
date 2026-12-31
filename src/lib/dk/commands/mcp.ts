@@ -9,11 +9,13 @@ import {
   compilePerfectProof,
   emitComponentCss,
   emitComponentsCss,
+  generateComponentSource,
   generateFibonacciScale,
   generateFluidScale,
   generateHarmony,
   generateScale,
   generateSpring,
+  importCssToProject,
   optimizePalette,
   projectIdentity,
   recommendTypography,
@@ -21,13 +23,16 @@ import {
   semanticLight,
   solveApcaContrast,
   validateThemeProject,
+  type ComponentFramework,
   type ComponentSpec,
   type HarmonyType,
   type ThemeSeed
 } from '@dkcli/core';
 import {
+  buildFigmaPushPayload,
   createProjectTheme,
   createTheme,
+  diffFigmaVariables,
   diffThemes,
   emitThemeCss,
   emitThemeDtcg,
@@ -37,6 +42,7 @@ import {
   emitThemeTailwind,
   emitThemeTs,
   formatThemeDiff,
+  parseFigmaVariables,
   type ThemeCssColorFormat,
   type ThemeCssDarkMode
 } from '@dkcli/tokens';
@@ -295,6 +301,50 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
         project: { type: 'object', description: 'ThemeProject v1 JSON object' }
       },
       required: ['project']
+    }
+  },
+  {
+    name: 'dk_import_css',
+    description:
+      'Ingest an existing CSS stylesheet, cluster near-duplicate colors (ΔE), extract dominant seed/mode/scale ratio, auto-repair APCA contrast and dark-mode hazards, and emit fixed CSS + unified diff + dk.project.json.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        css: { type: 'string', description: 'CSS stylesheet source to import and repair' },
+        name: { type: 'string', default: 'Imported DesignKit' },
+        clusterThreshold: { type: 'number', default: 3.5 },
+        fixDarkModeHazards: { type: 'boolean', default: true }
+      },
+      required: ['css']
+    }
+  },
+  {
+    name: 'dk_figma_sync',
+    description:
+      'Bidirectional Figma Variables sync: either parse & diff pulled Figma Variables JSON against a DesignKit seed (action="pull") or build a Figma REST API push payload (action="push").',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['pull', 'push'], default: 'push' },
+        color: { type: 'string', default: '#295dff', description: 'Seed hex color for push or baseline diff' },
+        name: { type: 'string', default: 'DesignKit Theme' },
+        figmaJson: { type: 'string', description: 'Figma Variables JSON string (required for action="pull")' },
+        includeDark: { type: 'boolean', default: true }
+      }
+    }
+  },
+  {
+    name: 'dk_add_component',
+    description:
+      'Generate owned React (.tsx), Svelte 5 (.svelte), or zero-JS HTML source for any DesignKit component along with its compiled CSS slot rules.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        component: { type: 'string', description: 'Component slug, e.g. "button", "text-field", "card", "switch"' },
+        framework: { type: 'string', enum: ['react', 'svelte', 'html'], default: 'react' },
+        color: { type: 'string', default: '#295dff' }
+      },
+      required: ['component']
     }
   }
 ];
@@ -585,6 +635,55 @@ async function executeMcpTool(name: string, args: Record<string, unknown>): Prom
         viewports: checked.project.viewports,
         meta: compiledTheme.meta
       };
+    }
+    case 'dk_import_css': {
+      const css = stringArg(args, 'css');
+      return importCssToProject(css, {
+        name: typeof args.name === 'string' ? args.name : undefined,
+        clusterThreshold: numberArg(args, 'clusterThreshold', 3.5),
+        fixDarkModeHazards: boolArg(args, 'fixDarkModeHazards', true)
+      });
+    }
+    case 'dk_figma_sync': {
+      const action = stringArg(args, 'action', 'push');
+      const color = stringArg(args, 'color', '#295dff') as `#${string}`;
+      const themeName = stringArg(args, 'name', 'DesignKit Theme');
+      const includeDark = boolArg(args, 'includeDark', true);
+      const light = createTheme({
+        name: themeName,
+        seed: { color, ratio: 'perfect-fourth', mode: 'light', density: 'comfortable', motion: 'snappy' }
+      });
+      const dark = includeDark
+        ? createTheme({
+            name: `${themeName} Dark`,
+            seed: { color, ratio: 'perfect-fourth', mode: 'dark', density: 'comfortable', motion: 'snappy' }
+          })
+        : undefined;
+      if (action === 'pull') {
+        const figmaJson = stringArg(args, 'figmaJson');
+        const parsed = parseFigmaVariables(figmaJson);
+        const diff = diffFigmaVariables(figmaJson, light, dark);
+        return { parsed, diff };
+      }
+      return buildFigmaPushPayload(light, { darkTheme: dark, collectionName: themeName });
+    }
+    case 'dk_add_component': {
+      const slug = stringArg(args, 'component');
+      const framework = stringArg(args, 'framework', 'react') as ComponentFramework;
+      const color = stringArg(args, 'color', '#295dff') as `#${string}`;
+      const verification = await loadComponentsVerificationModule();
+      const entry = verification.findComponentVerificationEntry(slug);
+      if (!entry) {
+        throw new Error(`Unknown component "${slug}".`);
+      }
+      const theme = createTheme({
+        name: 'DesignKit',
+        seed: { color, ratio: 'perfect-fourth', mode: 'light', density: 'comfortable', motion: 'snappy' }
+      });
+      const { spec } = entry.createRegistration(theme);
+      const file = generateComponentSource(spec, framework);
+      const css = emitComponentCss(spec, theme);
+      return { file, css };
     }
     default:
       throw new Error(`Unknown MCP tool: ${name}`);
