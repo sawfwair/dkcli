@@ -17,6 +17,14 @@ inputs:
     description: 'Comma-separated routes to audit when rendered-url is set'
     required: false
     default: '/'
+  rendered-crawl:
+    description: 'Auto-discover internal routes via sitemap.xml and navigation links'
+    required: false
+    default: 'false'
+  rendered-interact:
+    description: 'Probe interactive <select> controls to catch state-dependent contrast regressions'
+    required: false
+    default: 'false'
   strict:
     description: 'Fail the workflow if any mathematical, CSS, or rendered check fails'
     required: false
@@ -42,6 +50,12 @@ runs:
       shell: bash
       run: |
         ARGS=(check --rendered --url="${{ inputs.rendered-url }}" --routes="${{ inputs.rendered-routes }}" --modes=light,dark --format=markdown)
+        if [ "${{ inputs.rendered-crawl }}" = "true" ]; then
+          ARGS+=(--crawl)
+        fi
+        if [ "${{ inputs.rendered-interact }}" = "true" ]; then
+          ARGS+=(--interact)
+        fi
         if [ "${{ inputs.strict }}" = "true" ]; then
           ARGS+=(--strict)
         fi

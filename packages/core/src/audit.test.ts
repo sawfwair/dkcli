@@ -166,4 +166,32 @@ describe('audit', () => {
     const consistency = report.categories.find((c) => c.label === 'Consistency');
     expect(consistency?.issues.some((i) => i.message.includes('Dark-mode hazard'))).toBe(true);
   });
+
+  it('catches unpaired surface backgrounds on interactive controls and failing light-dark() dark branches', () => {
+    const brokenSelectCss = `
+      .component-controls select {
+        background: var(--gal-surface-bright, var(--surface-bright));
+        border: 1px solid var(--gal-outline);
+      }
+      .fixed-controls select {
+        background: var(--gal-surface-bright, var(--surface-bright));
+        color: var(--gal-on-surface, var(--on-surface));
+      }
+      .dark-branch-fail {
+        color: light-dark(#111827, #1c1917);
+        background: light-dark(#ffffff, #0b0c0e);
+        font-size: 16px;
+      }
+      .dark-branch-ok {
+        color: light-dark(#111827, #f8fafc);
+        background: light-dark(#ffffff, #0b0c0e);
+        font-size: 16px;
+      }
+    `;
+    const hazards = detectDarkModeHazards(brokenSelectCss);
+    expect(hazards.some((h) => h.selector === '.component-controls select' && h.reason.includes('paired foreground color'))).toBe(true);
+    expect(hazards.some((h) => h.selector === '.fixed-controls select')).toBe(false);
+    expect(hazards.some((h) => h.selector === '.dark-branch-fail' && h.reason.includes('light-dark()'))).toBe(true);
+    expect(hazards.some((h) => h.selector === '.dark-branch-ok')).toBe(false);
+  });
 });

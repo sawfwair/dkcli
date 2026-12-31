@@ -318,18 +318,19 @@ function hslToHex(h: number, s: number, l: number): string {
   return `#${f(0)}${f(8)}${f(4)}`;
 }
 
-function colorToHex(raw: string): string | null {
+function colorToHex(raw: string, branch: 'light' | 'dark' = 'light'): string | null {
   const val = raw.trim();
   if (!val || NON_COLOR_KEYWORDS.has(val.toLowerCase())) return null;
 
-  // light-dark(lightColor, darkColor) -> evaluate the light value
+  // light-dark(lightColor, darkColor) -> evaluate the requested branch
   const ldIdx = val.toLowerCase().indexOf('light-dark(');
   if (ldIdx !== -1) {
     const open = ldIdx + 'light-dark'.length;
     const close = findMatchingParen(val, open);
     if (close !== -1) {
-      const [lightArg] = splitTopLevelArgs(val.slice(open + 1, close));
-      if (lightArg) return colorToHex(lightArg);
+      const [lightArg, darkArg] = splitTopLevelArgs(val.slice(open + 1, close));
+      const chosen = branch === 'dark' ? (darkArg ?? lightArg) : lightArg;
+      if (chosen) return colorToHex(chosen, branch);
     }
   }
 
@@ -958,22 +959,52 @@ export type DarkModeHazard = {
 const LIGHT_MIX_RE = /color-mix\([^)]*(?:\bwhite\b|#fff(?:fff)?\b)/i;
 const OPAQUE_WHITE_RGBA_RE = /rgba?\(\s*255[\s,]+255[\s,]+255[\s,/]+(?:0?\.[5-9]\d*|1(?:\.0+)?|[5-9]\d%|100%)\s*\)/i;
 const LIGHT_GRADIENT_RE = /(?:linear|radial)-gradient\([^)]*(?:\bwhite\b|#fff[0-9a-f]{0,3}\b|#f[0-9a-f]{5}\b|rgba\(\s*255\s*,\s*255\s*,\s*255\s*,\s*0?\.[5-9])/i;
+const INTERACTIVE_CONTROL_SELECTOR_RE = /(?:^|[\s>+~,(])(?:select|input|textarea|button|option)(?:$|[\s>+~,.#[:)])/i;
+const TRANSPARENT_BG_RE = /^(?:transparent|none|initial|inherit|unset|revert|revert-layer)$/i;
 
-/** Detects hardcoded light-mode surface mixes, gradients, and white overlays that break dark mode. */
+/** Detects dark-mode hazards: hardcoded light mixes/gradients/overlays, unpaired surface backgrounds without foreground color, and failing light-dark() dark branches. */
 export function detectDarkModeHazards(css: string): DarkModeHazard[] {
   const cleaned = stripCssComments(css);
   const root = parseBlockContent(cleaned);
+  const globalVars = new Map<string, string>();
+  collectRootVars(root.children, globalVars);
   const hazards: DarkModeHazard[] = [];
 
-  const visit = (nodes: CssRuleNode[], parentSelector: string): void => {
+  const visit = (nodes: CssRuleNode[], parentSelector: string, inheritedVars: Map<string, string>): void => {
     for (const node of nodes) {
       if (SKIPPED_AT_RULE_RE.test(node.prelude)) continue;
       if (CONTAINER_AT_RULE_RE.test(node.prelude)) {
-        visit(node.children, parentSelector);
+        visit(node.children, parentSelector, inheritedVars);
         continue;
       }
       const selector = combineSelectors(parentSelector, node.prelude);
+      const localVars = new Map(inheritedVars);
       for (const decl of node.declarations) {
+        if (decl.property.startsWith('--')) localVars.set(decl.property, decl.value);
+      }
+
+      let hasColorDecl = false;
+      let bgDecl: CssDeclaration | null = null;
+      let resolvedColorRaw: string | null = null;
+      let resolvedBgRaw: string | null = null;
+      let fSize = 16;
+      let fWeight = 400;
+
+      for (const decl of node.declarations) {
+        if (decl.property === 'color') {
+          hasColorDecl = true;
+          resolvedColorRaw = resolveCssVars(decl.value, localVars);
+        } else if (decl.property === 'background' || decl.property === 'background-color') {
+          bgDecl = decl;
+          resolvedBgRaw = resolveCssVars(decl.value, localVars);
+        } else if (decl.property === 'font-size') {
+          const px = parsePxValue(resolveCssVars(decl.value, localVars));
+          if (px && px > 0) fSize = px;
+        } else if (decl.property === 'font-weight') {
+          const token = resolveCssVars(decl.value, localVars).split(/\s+/)[0] ?? '';
+          if (token) fWeight = resolveWeight(token);
+        }
+
         if (!['background', 'background-color', 'border', 'border-color'].includes(decl.property)) {
           continue;
         }
@@ -1000,13 +1031,51 @@ export function detectDarkModeHazards(css: string): DarkModeHazard[] {
           });
         }
       }
+
+      // Unpaired surface background without matching foreground color:
+      // classic source of white-on-white <select>/<input> when theme scope differs from inherited color.
+      if (bgDecl && !hasColorDecl && !TRANSPARENT_BG_RE.test(bgDecl.value.trim()) && !/url\(/i.test(bgDecl.value)) {
+        const isInteractiveControl = INTERACTIVE_CONTROL_SELECTOR_RE.test(selector);
+        const usesScopedSurfaceVar = /var\(\s*--(?!surface\b|site-)[a-z0-9-]+surface/i.test(bgDecl.value);
+        if (isInteractiveControl || usesScopedSurfaceVar) {
+          hazards.push({
+            selector,
+            property: bgDecl.property,
+            value: bgDecl.value,
+            reason:
+              'Sets a surface background without declaring a paired foreground color; inherited dark/light text can become invisible (e.g. white-on-white controls)'
+          });
+        }
+      }
+
+      // Evaluate dark branch of light-dark() pairs when present.
+      if (
+        (resolvedColorRaw && /light-dark\(/i.test(resolvedColorRaw)) ||
+        (resolvedBgRaw && /light-dark\(/i.test(resolvedBgRaw))
+      ) {
+        const darkFg = resolvedColorRaw ? colorToHex(resolvedColorRaw, 'dark') : null;
+        const darkBg = resolvedBgRaw ? colorToHex(resolvedBgRaw, 'dark') : '#0b0c0e';
+        if (darkFg && darkBg) {
+          const contrast = apcaContrast(darkFg, darkBg);
+          const check = apcaCheck(contrast.Lc, fSize, fWeight);
+          if (!check.pass) {
+            hazards.push({
+              selector,
+              property: 'color',
+              value: `${darkFg} on ${darkBg}`,
+              reason: `Dark branch of light-dark() fails APCA contrast (Lc ${contrast.Lc.toFixed(1)}, need >= ${check.minLc})`
+            });
+          }
+        }
+      }
+
       if (node.children.length > 0) {
-        visit(node.children, selector);
+        visit(node.children, selector, localVars);
       }
     }
   };
 
-  visit(root.children, '');
+  visit(root.children, '', globalVars);
   return hazards;
 }
 

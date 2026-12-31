@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { handleMcpMessage, runCli, type CliIO } from '../cli.ts';
-import { formatRenderedCheckReport, summarizeRenderedChecks } from './rendered-check.ts';
+import { formatRenderedCheckReport, selectCrawledRoutes, summarizeRenderedChecks } from './rendered-check.ts';
 
 function createMemoryIo(files: Record<string, string> = {}): {
   io: CliIO;
@@ -136,6 +136,29 @@ describe('Ecosystem CLI commands (init --ai, add, import, figma, css-bundle, ren
     expect(formatRenderedCheckReport(report, 'text')).toContain('Overall: FAIL');
     const parsedJson = JSON.parse(formatRenderedCheckReport(report, 'json')) as { summary: { failedChecks: number } };
     expect(parsedJson.summary.failedChecks).toBe(1);
+
+    const crawled = selectCrawledRoutes(
+      ['/'],
+      [
+        '/components',
+        '/components/badge',
+        '/components/button',
+        '/components/dialog',
+        '/components/table',
+        '/components/tabs',
+        '/audit',
+        '/api/health',
+        '/logo.png'
+      ],
+      6
+    );
+    expect(crawled).toContain('/');
+    expect(crawled).toContain('/components');
+    expect(crawled).toContain('/audit');
+    expect(crawled).not.toContain('/api/health');
+    expect(crawled).not.toContain('/logo.png');
+    expect(crawled.length).toBeLessThanOrEqual(6);
+    expect(crawled.filter((r) => r.startsWith('/components/')).length).toBe(3);
   });
 
   it('exposes dk_import_css, dk_figma_sync, and dk_add_component over MCP', async () => {
