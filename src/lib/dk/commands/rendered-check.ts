@@ -418,12 +418,16 @@ async function evaluateRenderedDom(
 
       function extractGradientFallback(bgImage: string): { r: number; g: number; b: number; a: number } | null {
         if (!bgImage || bgImage === 'none' || /url\(/i.test(bgImage)) return null;
-        const colorTokens = bgImage.match(/(?:rgba?|oklch|oklab|color|hsl)\([^)]*\)/gi);
+        // Prefer linear-gradient stops over decorative radial-gradient glows
+        const linearMatch = bgImage.match(/linear-gradient\(([^)]*(?:\([^)]*\)[^)]*)*)\)/i);
+        const source = linearMatch ? linearMatch[1] : bgImage;
+        if (!linearMatch && /radial-gradient/i.test(bgImage)) return null;
+        const colorTokens = source.match(/(?:rgba?|oklch|oklab|color|hsl)\([^)]*\)/gi);
         if (!colorTokens || colorTokens.length === 0) return null;
         const opaqueStops: Array<{ r: number; g: number; b: number; a: number }> = [];
         for (const token of colorTokens) {
           const parsed = parseCssColorRgba(token);
-          if (parsed && parsed.a >= 0.45) opaqueStops.push(parsed);
+          if (parsed && parsed.a >= 0.6) opaqueStops.push(parsed);
         }
         if (opaqueStops.length === 0) return null;
         const sum = opaqueStops.reduce(
@@ -447,15 +451,18 @@ async function evaluateRenderedDom(
           if (st.backgroundImage && /url\(/i.test(st.backgroundImage)) {
             hasPhotoBg = true;
           }
-          const grad = extractGradientFallback(st.backgroundImage);
           const bg = parseCssColorRgba(st.backgroundColor);
           const op = Number.isFinite(Number(st.opacity)) ? Number(st.opacity) : 1;
-          if (grad && grad.a > 0) {
-            layers.push({ r: grad.r, g: grad.g, b: grad.b, a: grad.a * op });
-          }
           if (bg && bg.a > 0) {
             layers.push({ r: bg.r, g: bg.g, b: bg.b, a: bg.a * op });
             if (bg.a * op >= 0.99) break;
+          }
+          if (!bg || bg.a < 0.9) {
+            const grad = extractGradientFallback(st.backgroundImage);
+            if (grad && grad.a > 0) {
+              layers.push({ r: grad.r, g: grad.g, b: grad.b, a: grad.a * op });
+              if (grad.a * op >= 0.99) break;
+            }
           }
           cur = cur.parentElement;
         }
@@ -918,7 +925,7 @@ export async function runRenderedBrowserCheck(options: RenderedCheckOptions): Pr
                 document.documentElement.style.zoom = `${zoomPct}%`;
               }, options.zoom);
             }
-            await page.waitForTimeout(150);
+            await page.waitForTimeout(350);
           } catch (error) {
             findings.push({
               kind: 'http',
